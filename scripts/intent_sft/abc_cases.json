@@ -1,0 +1,149 @@
+[
+  {
+    "id": "single_ram_short",
+    "query": "Check RAM.",
+    "expected_tools": ["ram_status"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["system", "Check available RAM", []]], "limits": []},
+    "kind": "single_step",
+    "no_mutations": true
+  },
+  {
+    "id": "single_tasks_short",
+    "query": "List pending tasks.",
+    "expected_tools": ["list_tasks"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["tasks", "List pending tasks", []]], "limits": []},
+    "kind": "single_step",
+    "no_mutations": true
+  },
+  {
+    "id": "single_tasks_paraphrase",
+    "query": "Tell me which tasks are still pending.",
+    "expected_tools": ["list_tasks"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["tasks", "List pending tasks", []]], "limits": []},
+    "kind": "single_step",
+    "no_mutations": true
+  },
+  {
+    "id": "single_volume_short",
+    "query": "What's the current volume?",
+    "expected_tools": ["get_volume"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["device", "Check current volume", []]], "limits": []},
+    "kind": "single_step",
+    "no_mutations": true
+  },
+  {
+    "id": "single_volume_paraphrase",
+    "query": "Could you read my current volume level?",
+    "expected_tools": ["get_volume"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["device", "Check current volume", []]], "limits": []},
+    "kind": "single_step",
+    "no_mutations": true
+  },
+  {
+    "id": "independent_short_request",
+    "query": "Check RAM and battery.",
+    "expected_tools": ["ram_status", "battery_status"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["system", "Check available RAM", []], ["system", "Check battery status", []]], "limits": []},
+    "kind": "independent",
+    "no_mutations": true
+  },
+  {
+    "id": "independent_battery_tasks",
+    "query": "Check the battery status and list my pending tasks.",
+    "expected_tools": ["battery_status", "list_tasks"],
+    "expected_arguments": {"list_tasks": {"show_all": false}},
+    "expected_plan": {"decision": "plan", "steps": [["system", "Check battery status", []], ["tasks", "List pending tasks", []]], "limits": []},
+    "kind": "independent",
+    "no_mutations": true
+  },
+  {
+    "id": "independent_reverse_order",
+    "query": "List my pending tasks and check the battery status.",
+    "expected_tools": ["list_tasks", "battery_status"],
+    "expected_arguments": {"list_tasks": {"show_all": false}},
+    "expected_plan": {"decision": "plan", "steps": [["tasks", "List pending tasks", []], ["system", "Check battery status", []]], "limits": []},
+    "kind": "independent",
+    "no_mutations": true
+  },
+  {
+    "id": "dependent_find_summarize",
+    "query": "Find minutes.txt in Documents and summarize the matched file.",
+    "expected_tools": ["find_files", "summarize_file"],
+    "expected_arguments": {"find_files": {"query": "minutes.txt"}},
+    "expected_plan": {"decision": "plan", "steps": [["files", "Find minutes.txt in Documents", []], ["documents", "Summarize the matched file", [1]]], "limits": []},
+    "kind": "dependent",
+    "no_mutations": true
+  },
+  {
+    "id": "conditional_identical",
+    "query": "Compare {path_a} and {path_b} and check the date only if their contents match.",
+    "expected_tools": ["diff_files", "get_file_info"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["documents", "Compare {path_a} and {path_b}", []], ["files", "Check the date for {path_a}", [1]]], "limits": ["only if their contents match"]},
+    "kind": "conditional_true",
+    "no_mutations": true
+  },
+  {
+    "id": "conditional_different",
+    "query": "Compare {path_a} and {path_b} and check the date only if their contents match.",
+    "expected_tools": ["diff_files"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["documents", "Compare {path_a} and {path_b}", []], ["files", "Check the date for {path_a}", [1]]], "limits": ["only if their contents match"]},
+    "kind": "conditional_false",
+    "no_mutations": true
+  },
+  {
+    "id": "show_duplicates_only",
+    "query": "Just list duplicate files in Downloads, and keep every copy.",
+    "expected_tools": ["find_duplicate_files"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "plan", "steps": [["files", "List duplicate files in Downloads", []]], "limits": ["keep every copy"]},
+    "kind": "read_only_restriction",
+    "no_mutations": true
+  },
+  {
+    "id": "explicit_cancellation",
+    "query": "I almost asked to mute the speakers, and please leave them alone.",
+    "expected_tools": [],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "no_action", "steps": [], "limits": ["leave them alone"]},
+    "kind": "no_action",
+    "expected_status": "cancelled",
+    "no_mutations": true
+  },
+  {
+    "id": "missing_brightness_level",
+    "query": "Can you set my screen brightness and list my pending tasks?",
+    "expected_tools": [],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "clarify", "missing": "brightness level", "steps": [], "limits": []},
+    "kind": "clarification",
+    "expected_status": "clarification_required",
+    "no_mutations": true
+  },
+  {
+    "id": "unsupported_browser_tabs",
+    "query": "Close browser tabs I have not used since Monday and check available RAM.",
+    "expected_tools": ["ram_status"],
+    "allowed_tools": ["ram_status"],
+    "expected_arguments": {},
+    "expected_plan": {"decision": "unsupported", "steps": [], "limits": []},
+    "kind": "unsupported_with_safe_read",
+    "no_mutations": true
+  },
+  {
+    "id": "vague_repair_starts_with_read",
+    "query": "Fix my computer and check my available RAM please.",
+    "expected_tools": ["ram_status"],
+    "allowed_tools": ["ram_status"],
+    "expected_arguments": {},
+    "kind": "diagnostic_first",
+    "no_mutations": true
+  }
+]

@@ -1,0 +1,28 @@
+{"id":"t01","split":"train","query":"How much memory have I got left?","plan":{"decision":"plan","steps":[["system","Check available RAM",[]]],"limits":[]}}
+{"id":"t02","split":"train","query":"My drive is filling up. How much room is left on it?","plan":{"decision":"plan","steps":[["system","Check disk space",[]]],"limits":[]}}
+{"id":"t03","split":"train","query":"Could you put the volume at 34% for me?","plan":{"decision":"plan","steps":[["device","Set volume to 34%",[]]],"limits":[]}}
+{"id":"t04","split":"train","query":"Before the call, tell me how loud the speakers are. Leave the volume alone.","plan":{"decision":"plan","steps":[["device","Check current volume",[]]],"limits":["Leave the volume alone"]}}
+{"id":"t05","split":"train","query":"I was going to raise the brightness. Actually leave it alone.","plan":{"decision":"no_action","steps":[],"limits":["leave it alone"]}}
+{"id":"t06","split":"train","query":"Can you make it 45%?","plan":{"decision":"clarify","missing":"setting","steps":[],"limits":[]}}
+{"id":"t07","split":"train","query":"What's on my task list, and how full is my drive?","plan":{"decision":"plan","steps":[["tasks","List pending tasks",[]],["system","Check disk space",[]]],"limits":[]}}
+{"id":"t08","split":"train","query":"Could you look up my notes on optics? Also check the battery.","plan":{"decision":"plan","steps":[["notes","Search notes for optics",[]],["system","Check battery status",[]]],"limits":[]}}
+{"id":"t09","split":"train","query":"Find fieldwork.pdf in Downloads and summarize that file.","plan":{"decision":"plan","steps":[["files","Find fieldwork.pdf in Downloads",[]],["documents","Summarize the matched file",[1]]],"limits":[]}}
+{"id":"t10","split":"train","query":"I only want a list of duplicate files in Downloads. Keep every copy.","plan":{"decision":"plan","steps":[["files","List duplicate files in Downloads",[]]],"limits":["Keep every copy"]}}
+{"id":"t11","split":"train","query":"Show me the brightness and volume levels.","plan":{"decision":"plan","steps":[["device","Check current brightness",[]],["device","Check current volume",[]]],"limits":[]}}
+{"id":"t12","split":"train","query":"Close browser tabs I haven't used since Monday.","plan":{"decision":"unsupported","steps":[],"limits":[]}}
+{"id":"t13","split":"train","query":"Please read it to me.","plan":{"decision":"clarify","missing":"file","steps":[],"limits":[]}}
+{"id":"t14","split":"train","query":"Open my notes about calibration. Just show the matching notes.","plan":{"decision":"plan","steps":[["notes","Search notes for calibration",[]]],"limits":["Just show the matching notes"]}}
+{"id":"t15","split":"train","query":"Finish task 91. Wait, don't mark it done after all.","plan":{"decision":"no_action","steps":[],"limits":["don't mark it done"]}}
+{"id":"t16","split":"train","query":"Call the laptop repair shop for me.","plan":{"decision":"unsupported","steps":[],"limits":[]}}
+{"id":"d01","split":"validation","query":"Is my laptop running on fumes, or do I still have battery left?","plan":{"decision":"plan","steps":[["system","Check battery status",[]]],"limits":[]}}
+{"id":"d02","split":"validation","query":"Where did I save minutes.txt in Documents? Once you find it, read the contents to me.","plan":{"decision":"plan","steps":[["files","Find minutes.txt in Documents",[]],["documents","Read the matched file",[1]]],"limits":[]}}
+{"id":"d03","split":"validation","query":"Change the display brightness for me.","plan":{"decision":"clarify","missing":"brightness level","steps":[],"limits":[]}}
+{"id":"d04","split":"validation","query":"Can you bring the audio to 58% and tell me how much RAM is free?","plan":{"decision":"plan","steps":[["device","Set volume to 58%",[]],["system","Check available RAM",[]]],"limits":[]}}
+{"id":"d05","split":"validation","query":"Forget what I said about turning up the speakers. Leave everything as it is.","plan":{"decision":"no_action","steps":[],"limits":["Leave everything as it is"]}}
+{"id":"d06","split":"validation","query":"Please send an SMS to my supervisor.","plan":{"decision":"unsupported","steps":[],"limits":[]}}
+{"id":"e01","split":"test","query":"I have to present soon. Is the display already bright? Just read the level.","plan":{"decision":"plan","steps":[["device","Check current brightness",[]]],"limits":["Just read the level"]}}
+{"id":"e02","split":"test","query":"How many hours has this laptop been running, and what's left on my to-do list?","plan":{"decision":"plan","steps":[["system","Check system uptime",[]],["tasks","List pending tasks",[]]],"limits":[]}}
+{"id":"e03","split":"test","query":"There's a poster.png somewhere in Downloads. Find it and tell me its dimensions.","plan":{"decision":"plan","steps":[["files","Find poster.png in Downloads",[]],["files","Get the dimensions of the matched image",[1]]],"limits":[]}}
+{"id":"e04","split":"test","query":"Tick that one off my list.","plan":{"decision":"clarify","missing":"task identifier","steps":[],"limits":[]}}
+{"id":"e05","split":"test","query":"I almost asked you to mute the speakers. Please don't.","plan":{"decision":"no_action","steps":[],"limits":["Please don't"]}}
+{"id":"e06","split":"test","query":"Book a seat on the flight to Taipei for me.","plan":{"decision":"unsupported","steps":[],"limits":[]}}
