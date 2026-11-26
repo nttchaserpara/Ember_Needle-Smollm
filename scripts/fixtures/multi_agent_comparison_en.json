@@ -22,7 +22,7 @@
     "kind": "no_evidence",
     "retrieval_tool": "search_notes",
     "live_tool": "ram_status",
-    "response_contains": ["No matching notes", "I did not check current RAM"]
+    "response_contains": ["No matching notes", "Current RAM (ram_status)"]
   },
   {
     "query": "Don't search my notes for battery and check current RAM.",

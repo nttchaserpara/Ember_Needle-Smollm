@@ -12,9 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-class _NoReplyModel:
+class _PassThroughReplyRenderer:
     def render(self, *args, **kwargs):
-        raise AssertionError("verified multi-agent replies must not start a generation worker")
+        result = args[0]
+        original = result.get("response", "")
+        return {"text": original, "original": original, "candidate": "",
+                "source": "original", "reason": "test_passthrough",
+                "elapsed_seconds": 0.0, "generation": None, "history_turn_ids": []}
 
 
 def _context(directory, registry_type, case):
@@ -140,9 +144,9 @@ def main():
             with patch("emberos.tools._get_notes_manager", return_value=notes), \
                  patch.object(registry, "execute_tool", return_value=mismatch):
                 result = orchestrate_if_requested(fixture[0]["query"], registry)
-            assert [call["name"] for call in result["calls"]] == ["search_notes"], result
-            assert result["trace"][-1]["reason"] == "source_or_scope_mismatch", result
-            print("PASS mismatched retrieval scope stops before the live OS read")
+            assert [call["name"] for call in result["calls"]] == ["search_notes", "ram_status"], result
+            assert result["reason"] == "source_or_scope_mismatch", result
+            print("PASS invalid retrieval evidence is withheld while the independent device read continues")
 
             evidence = RetrievedEvidence("notes", 1, "Battery replacement", "2026-01-01",
                                          "Inspect battery cable.", 1.0, 1)
@@ -150,8 +154,9 @@ def main():
             with patch("emberos.tools._get_notes_manager", return_value=notes), \
                  patch("emberos.multi_agent.retrieve_evidence", return_value=forged):
                 result = orchestrate_if_requested(fixture[0]["query"], registry)
-            assert result["calls"] == [] and result["trace"][-1]["reason"] == "contract_violation", result
-            print("PASS retrieval handoff must match the coordinator task ID")
+            assert [call["name"] for call in result["calls"]] == ["ram_status"], result
+            assert result["reason"] == "contract_violation", result
+            print("PASS invalid retrieval handoff is withheld while the independent device read continues")
 
             def conflicting_source(task, execute):
                 result = AgentResult("retrieval", task.task_id, "found", evidence, source_id=1)
@@ -161,8 +166,9 @@ def main():
             with patch("emberos.tools._get_notes_manager", return_value=notes), \
                  patch("emberos.multi_agent.retrieve_evidence", side_effect=conflicting_source):
                 result = orchestrate_if_requested(fixture[0]["query"], registry)
-            assert result["calls"] == [] and result["trace"][-1]["reason"] == "source_id_mismatch", result
-            print("PASS conflicting evidence/source IDs stop before the live OS read")
+            assert [call["name"] for call in result["calls"]] == ["ram_status"], result
+            assert result["reason"] == "source_id_mismatch", result
+            print("PASS conflicting evidence/source IDs are withheld while the device read continues")
 
             def forged_proposal(task):
                 return AgentResult("os_action", task.task_id, "proposed",
@@ -183,7 +189,7 @@ def main():
                 simple = orchestrate_if_requested("How much RAM do I have?", registry)
                 assert simple is None, simple
                 result = handle_request(fixture[0]["query"], registry, registry.memory,
-                                        reply_renderer=_NoReplyModel())
+                                        reply_renderer=_PassThroughReplyRenderer())
             assert result["route"] == "multi_agent" and result["reply"]["source"] == "original", result
             assert "Current RAM (ram_status)" in result["display_response"], result
             with registry.memory._connect() as db:
@@ -196,12 +202,12 @@ def main():
             registry, _, notes, _ = _context(directory, ToolRegistry, unresolved_case)
             with patch("emberos.tools._get_notes_manager", return_value=notes):
                 result = handle_request(unresolved_case["query"], registry, registry.memory,
-                                        reply_renderer=_NoReplyModel())
+                                        reply_renderer=_PassThroughReplyRenderer())
             assert result["route"] == "multi_agent" and not result["calls"], result
             assert result["reply"]["source"] == "original", result
-            print("PASS unsupported composite requests return clarification without reply generation")
+            print("PASS unsupported composite requests return clarification without SmolLM generation")
 
-    print("PASS simple requests defer to the legacy router; app integration starts no reply model")
+    print("PASS simple requests defer to the legacy router; multi-agent summary renderer is injectable")
 
 
 if __name__ == "__main__":

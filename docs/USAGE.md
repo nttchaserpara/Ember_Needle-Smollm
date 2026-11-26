@@ -338,15 +338,26 @@ Search my conversation history for the backup plan in the previous session and c
 ```
 
 Pemeriksaan yang tersedia adalah RAM, disk, CPU, temperatur CPU, uptime, dan
-status baterai. Jika sumber lama tidak menemukan hasil, pemeriksaan perangkat
-tidak dijalankan. Permintaan gabungan yang ambigu atau meminta perubahan
-perangkat/file akan berhenti dan meminta perumusan yang lebih jelas.
+status baterai. Jika pencarian tidak menemukan riwayat/catatan yang cocok,
+Ember tetap dapat menjalankan pemeriksaan perangkat karena pemeriksaan itu
+tidak bergantung pada hasil pencarian. Hasil akhir menjelaskan bahwa sumber
+lama tidak ditemukan lalu melaporkan keadaan perangkat saat ini. Permintaan
+gabungan yang ambigu atau meminta perubahan perangkat/file akan berhenti dan
+meminta perumusan yang lebih jelas.
 
-Di sini “agent” berarti beberapa peran Python yang berjalan berurutan: Planner,
-Retrieval, OS Action, dan Verifier. Mereka memakai kontrak tugas serta ID sumber
-yang diperiksa coordinator. Alur ini tidak menjalankan proses/model terpisah dan
-tidak menerima tool tindakan tulis. Untuk satu permintaan sederhana, router
-biasa tetap menangani permintaan tersebut.
+Di alur ini ada dua agen berbasis Needle dengan tugas dan daftar tool yang
+berbeda. **Memory Agent** memilih pencarian catatan atau riwayat; setelah hasil
+pencarian dan ID sumbernya diperiksa (atau dinyatakan tidak ada bukti),
+**Device Agent** memilih satu pemeriksaan perangkat read-only. Keduanya berjalan
+bergiliran melalui coordinator dan memakai backend
+Needle lokal yang sama. Coordinator memvalidasi setiap usulan lalu meminta
+`ToolRegistry` menjalankan fungsi Python yang sesuai. Planner dan pemeriksa
+sumber adalah kode biasa, bukan agen LLM tambahan. Jika kedua hasil berhasil
+diverifikasi, SmolLM2 menyusun jawaban akhir; bila hasil generasinya tidak lolos
+pemeriksaan, Ember menampilkan hasil terverifikasi aslinya. Hasil parsial,
+misalnya saat riwayat tidak ditemukan, disampaikan apa adanya. Alur ini tidak
+menerima tool tindakan tulis. Untuk permintaan sederhana, router biasa tetap
+menangani permintaan tersebut.
 
 ### Pengaturan opsional
 

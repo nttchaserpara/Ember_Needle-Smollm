@@ -1,4 +1,4 @@
-"""Measure the general multi-agent fixture and process-tree resources."""
+"""Measure the two Needle-agent fixture; final SmolLM reply rendering is bypassed."""
 
 import argparse
 from datetime import datetime, timezone
@@ -43,7 +43,8 @@ def main():
         "os": platform.platform(),
         "python": platform.python_version(),
         "sqlite": sqlite3.sqlite_version,
-        "workload": "Synthetic multi-agent tests; mocked live reads; temporary note/history databases; no user data changed",
+        "workload": "Synthetic requests; two sequential Needle agent roles; mocked live reads; temporary note/history databases; no user data changed",
+        "final_reply_generation": "Not included; request-handler checks inject a pass-through renderer instead of starting SmolLM2.",
         "comparison": "Current feature only; no equivalent general multi-agent workload existed before this change.",
         "sample_interval_ms": SAMPLE_INTERVAL * 1000,
         "runs": runs,

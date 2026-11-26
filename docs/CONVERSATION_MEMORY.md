@@ -411,27 +411,38 @@ processes. The evaluator used disposable history and a simulated disk result.
 
 ### General bounded multi-agent read workflow
 
-`emberos/multi_agent.py` adds a second, more general workflow for an explicit
-English request that combines one note/history search with one current
-read-only system check. The fixed role sequence is Planner → Retrieval → OS
-Action → Verifier. The planner accepts an exact bounded request shape; it does
-not ask a language model to invent a plan. Retrieval validates the structured
-source, query, scope, hit fields, and record ID. OS Action proposes only one of
-six allowlisted reads (`disk_usage`, `ram_status`, `cpu_info`,
-`cpu_temperature`, `system_uptime`, or `battery_status`) with empty arguments.
-The active CLI or web registry validates and executes that proposal. The
-verifier labels the historical source separately from the current reading.
+`emberos/multi_agent.py` handles an explicit English request that combines one
+note/history search with one current, read-only system check. The deterministic
+coordinator accepts a bounded request shape, then delegates two decisions to
+separate Needle agents with different tool lists:
 
-The coordinator permits at most three handoffs after planning and checks a
-five-second time budget between synchronous steps. The check cannot interrupt
-a slow tool while it is running. Missing retrieval evidence stops before the
-system read; unsupported, ambiguous, negated, and write-action combinations
-stop without calling tools. This path does not invoke Needle to plan or rewrite
-its answer; the application still initializes its existing router as usual.
-Multi-agent turns are excluded from later history recall.
+1. **Memory Agent** chooses `search_notes` or `search_conversation_history`
+   and supplies the topic and session scope.
+2. **Device Agent** chooses one of six read-only tools: `disk_usage`,
+   `ram_status`, `cpu_info`, `cpu_temperature`, `system_uptime`, or
+   `battery_status`.
+
+The agents run one after the other on the local Needle backend. The coordinator
+passes a verified source ID, or a clear no-evidence status, to the Device Agent,
+checks each proposed call, and asks the active CLI or web `ToolRegistry` to
+validate and execute it. Needle does not execute tools itself. A deterministic source validator checks the
+retrieved record and live result. For a complete result, `ReplyRenderer` then
+passes the two verified facts to SmolLM2 for a concise final sentence; if the
+rewrite fails its checks, the original verified response is shown. Planner and
+validator are program logic, not additional language-model agents.
+
+The coordinator permits at most three handoffs and uses a 30-second budget
+between synchronous steps. This cannot interrupt a model call or tool while it
+is running. If retrieval finds no match or cannot verify its result, the
+coordinator does not use that evidence but can still run the independent,
+read-only device check. Unclear, negated, unsupported, or write-action
+combinations stop without calling tools. Multi-agent turns are excluded from
+later history recall. The Pi measurements
+below were collected before the two Needle agents and SmolLM2 final rewrite were
+added; they are a historical baseline, not a measurement of the current code.
 
 The English fixture has 14 requests. It covers notes and conversation history,
-previous/current session scope, no-match stops, live-read failures, all six
+previous/current session scope, no-match partial responses, live-read failures, all six
 allowlisted system reads, negation, unsupported facts, and a destructive
 compound request. `scripts/test_multi_agent.py` runs the fixture through both
 the CLI and Web registries, plus handoff-tampering checks and the request
@@ -445,6 +456,10 @@ After adding the conflicting-source-ID guard, the local rerun passed the same
 28 registry/case combinations, four handoff-boundary checks, and both request
 handler integration paths.
 
+Those pass counts and resource tables below document the earlier deterministic
+implementation. The current Needle-agent and SmolLM2 integration has not yet
+been evaluated on this checkout.
+
 To repeat the functional suite and collect three process-tree resource samples
 on the Pi Zero 2 W:
 
@@ -457,6 +472,10 @@ The benchmark records sampled parent/child peak RSS, minimum system RAM
 available, swap delta, elapsed time, and child processes remaining. It reports
 the new workflow only; the previous revision had no equivalent general
 multi-agent path, so its resource figures would not be an equivalent workload.
+This fixture exercises the two Needle agents but injects a pass-through reply
+renderer; it does not measure the final SmolLM2 generation. Run an end-to-end
+request separately before treating its resource figures as the full user-facing
+workflow.
 
 At `0c520c9`, the Pi Zero 2 W passed all 28 registry/case combinations, all
 three handoff-boundary checks, and both request-handler integration paths.

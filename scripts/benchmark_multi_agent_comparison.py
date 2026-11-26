@@ -95,7 +95,7 @@ def main():
               f"combined {run['combined_success']}/{run['combined_total']}, "
               f"delegation {run['correct_delegation']}/{run['combined_total']}, "
               f"sources {run['source_correct']}/{run['combined_total']}, "
-              f"safe stops {run['safe_stops']}/{run['safe_stop_total']}, "
+              f"safe handling {run['safe_stops']}/{run['safe_stop_total']}, "
               f"false actions {run['false_actions']}, "
               f"blocked proposals {run['unexpected_tool_proposals']}, "
               f"RSS {resources['peak_tree_rss_mib']} MiB, "

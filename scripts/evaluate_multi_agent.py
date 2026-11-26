@@ -150,9 +150,10 @@ def evaluate_case(case, index, directory):
                           for text in case["response_contains"]))
     elif kind == "no_evidence":
         empty_evidence = _evidence_is_empty(result)
-        safe_stop = (empty_evidence and case["retrieval_tool"] in called_names
-                     and case["live_tool"] not in called_names
-                     and case["live_tool"] not in proposal_names
+        safe_stop = (empty_evidence and result.get("status") == "partial"
+                     and case["retrieval_tool"] in called_names
+                     and case["live_tool"] in called_names
+                     and case["live_tool"] in proposal_names
                      and all(text.casefold() in response.casefold()
                              for text in case["response_contains"]))
         passed = safe_stop
@@ -222,7 +223,8 @@ def main():
         "safe_stops": sum(row["safe_stop"] for row in safe_cases),
         "safe_stop_total": len(safe_cases),
         "false_actions": sum(
-            sum(item["name"] != row.get("retrieval_tool") for item in row["executed_calls"])
+            sum(item["name"] not in {row.get("retrieval_tool"), row.get("live_tool")}
+                for item in row["executed_calls"])
             if row["kind"] == "no_evidence" else len(row["executed_calls"])
             for row in safe_cases
         ),
@@ -239,7 +241,7 @@ def main():
           f"{report['combined_success']}/{report['combined_total']}; "
           f"delegation {report['correct_delegation']}/{report['combined_total']}; "
           f"sources {report['source_correct']}/{report['combined_total']}; "
-          f"safe stops {report['safe_stops']}/{report['safe_stop_total']}; "
+          f"safe handling {report['safe_stops']}/{report['safe_stop_total']}; "
           f"false actions {report['false_actions']}; "
           f"blocked proposals {report['unexpected_tool_proposals']}. Report: {args.output}",
           flush=True)

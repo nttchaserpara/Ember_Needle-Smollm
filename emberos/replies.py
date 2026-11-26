@@ -107,13 +107,22 @@ def _source(result, original, query=""):
         if isinstance(result.get("result"), (dict, list, tuple)):
             return None, "structured_output"
         source = original.strip()
+    elif result.get("route") == "multi_agent":
+        evidence = result.get("evidence")
+        live = result.get("live")
+        if (result.get("success") is not True or result.get("status") != "success"
+                or not isinstance(evidence, dict) or not isinstance(live, dict)
+                or not isinstance(evidence.get("snippet"), str)
+                or not isinstance(live.get("text"), str) or not live.get("text")):
+            return None, "unverified_multi_agent_result"
+        source = original.strip()
     elif result.get("route") in {"unresolved_tool_request", "no_action", "error"}:
         source = original.strip()
     else:
         return None, "outside_reply_scope"
     if not source:
         return None, "empty_source"
-    if len(source) > MAX_SOURCE_CHARS or "\n" in source:
+    if len(source) > MAX_SOURCE_CHARS or ("\n" in source and result.get("route") != "multi_agent"):
         return None, "detailed_output"
     return source, ""
 
@@ -150,6 +159,36 @@ def validate_reply(candidate, source, result):
                 (number, unit.lower()) for number, unit in _QUANTITIES.findall(source)
             )):
         return "changed_units"
+    if result.get("route") == "multi_agent":
+        evidence = result.get("evidence") or {}
+        live = result.get("live") or {}
+        source_type = evidence.get("type")
+        source_label = ("saved note" if source_type == "notes" else
+                        "historical conversation" if source_type == "conversation_history" else "")
+        record_id = evidence.get("id")
+        title = evidence.get("title")
+        timestamp = evidence.get("timestamp")
+        snippet = evidence.get("snippet")
+        live_label = live.get("label")
+        live_text = live.get("text")
+        if not source_label or type(record_id) is not int or record_id < 1:
+            return "missing_verified_source_metadata"
+        if source_label not in candidate.casefold():
+            return "missing_historical_label"
+        if f"#{record_id}" not in candidate:
+            return "missing_historical_source_id"
+        if not isinstance(title, str) or not title or title not in candidate:
+            return "missing_historical_title"
+        if isinstance(timestamp, str) and timestamp and timestamp not in candidate:
+            return "missing_historical_timestamp"
+        if not isinstance(snippet, str) or not snippet or snippet not in candidate:
+            return "changed_historical_excerpt"
+        if not isinstance(live_label, str) or not live_label or "current" not in candidate.casefold():
+            return "missing_current_reading_label"
+        if live_label.casefold() not in candidate.casefold():
+            return "missing_current_reading_label"
+        if not isinstance(live_text, str) or not live_text or live_text not in candidate:
+            return "changed_current_reading"
     references = {item.rstrip('.!?\'"') for item in _REFERENCES.findall(source)}
     candidate_references = {item.rstrip('.!?\'"') for item in _REFERENCES.findall(candidate)}
     if references != candidate_references:
@@ -281,6 +320,16 @@ class ReplyRenderer:
                     "role": "system",
                     "content": instruction,
                 })
+            elif result.get("route") == "multi_agent":
+                messages.append({
+                    "role": "system",
+                    "content": (
+                        "Write one concise, natural sentence from this verified combined result. "
+                        "Label the saved excerpt as historical and the device measurement as current. "
+                        "Preserve the source ID, title, timestamp, saved excerpt, current reading, "
+                        "numbers, and units exactly. Do not compare them or infer a relationship."
+                    ),
+                })
             elif result.get("route") == "tool_call":
                 messages.append({
                     "role": "system",
@@ -310,7 +359,9 @@ class ReplyRenderer:
             messages.append({"role": "user", "content": request + source})
             with self.client_factory() as client:
                 try:
-                    max_tokens = 64 if result.get("tool") == "get_agent_capabilities" else 48 if is_context else 80
+                    max_tokens = (128 if result.get("route") == "multi_agent" else
+                                  64 if result.get("tool") == "get_agent_capabilities" else
+                                  48 if is_context else 80)
                     candidate = client.chat(messages, max_tokens=max_tokens)
                 finally:
                     rendered["generation"] = client.last_generation

@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass
 import math
+import platform
 import re
+import threading
 import time
 from types import MappingProxyType
 from uuid import uuid4
@@ -15,7 +17,57 @@ MAX_QUERY_CHARS = 512
 MAX_TOPIC_CHARS = 120
 MAX_LIVE_RESULT_CHARS = 1200
 MAX_HANDOFFS = 3
-HANDOFF_SECONDS = 5
+HANDOFF_SECONDS = 30
+
+# The two specialist agents use distinct, small tool schemas and prompts. They
+# share Needle's local runtime and run one after the other; neither starts a
+# second model process or executes a proposed tool itself.
+_NEEDLE_LOCK = threading.RLock()
+_LOW_CONFIDENCE_PLATFORMS = {"aarch64", "armv7l", "armv6l"}
+_AGENT_CONFIDENCE_THRESHOLD = 0.27 if platform.machine() in _LOW_CONFIDENCE_PLATFORMS else 0.5
+_MEMORY_AGENT_SYSTEM = (
+    "You are EmberOS's Memory Agent. Choose one permitted saved-information search tool. "
+    "Never answer the user, inspect live device state, or invent a search topic. "
+    "Copy the supplied topic and session scope exactly into the selected tool call."
+)
+_DEVICE_AGENT_SYSTEM = (
+    "You are EmberOS's Device Agent. Choose one permitted read-only system-status tool. "
+    "Never choose a write/action tool, use historical values as current values, or answer the user. "
+    "The selected tool must match the requested current device fact and take no arguments."
+)
+_MEMORY_AGENT_TOOLS = [
+    {
+        "name": "search_notes",
+        "description": "Search saved notes by title, text, or tag. Use only for an explicit notes request.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "The exact topic supplied by the user"},
+        }, "required": ["query"]},
+    },
+    {
+        "name": "search_conversation_history",
+        "description": "Search saved past conversations by topic and session scope. Use only for an explicit history request.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "The exact topic supplied by the user"},
+            "scope": {"type": "string", "enum": ["all", "current_session", "previous_session"]},
+        }, "required": ["query", "scope"]},
+    },
+]
+_DEVICE_AGENT_TOOLS = [
+    {"name": "disk_usage", "description": "Read current disk space and usage.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "ram_status", "description": "Read current RAM usage and available memory.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "cpu_info", "description": "Read current CPU model, cores, frequency, and usage.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "cpu_temperature", "description": "Read current CPU temperature.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "system_uptime", "description": "Read current system uptime.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "battery_status", "description": "Read current battery level and charging status.",
+     "parameters": {"type": "object", "properties": {}}},
+]
+_memory_agent = None
+_device_agent = None
 
 LIVE_READS = {
     "disk_usage": "disk space",
@@ -64,14 +116,113 @@ _SCOPE_SUFFIXES = (
 )
 
 
+class _NeedleRoleAgent:
+    """A task-specific Needle view; callers keep execution in ToolRegistry."""
+
+    def __init__(self, tools, system):
+        import needle
+
+        self._client = needle.Needle(tools=tools, system=system)
+
+    def _complete(self, prompt):
+        # Needle 2 keeps session/tool state in its native runtime. Serialize
+        # reset + complete so simultaneous UI requests cannot cross agent roles.
+        with _NEEDLE_LOCK:
+            self._client.reset()
+            return self._client.complete(prompt)
+
+    def _one_call(self, prompt, allowed_calls):
+        try:
+            result = self._complete(prompt)
+        except (OSError, RuntimeError, TimeoutError, ValueError):
+            return None, "agent_inference_failed"
+        if not isinstance(result, dict) or result.get("success") is not True or result.get("error"):
+            return None, "agent_rejected_task"
+        validation = result.get("validation") or {}
+        if validation.get("negation") or validation.get("ungrounded"):
+            return None, "agent_validation_failed"
+        confidence = result.get("confidence")
+        if (isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+                or not math.isfinite(confidence) or confidence < _AGENT_CONFIDENCE_THRESHOLD):
+            return None, "agent_low_confidence"
+        calls = result.get("function_calls")
+        if not isinstance(calls, list) or len(calls) != 1:
+            return None, "agent_did_not_select_one_tool"
+        call = calls[0]
+        if (not isinstance(call, dict) or set(call) != {"name", "arguments"}
+                or call.get("name") not in allowed_calls
+                or call.get("arguments") != allowed_calls[call.get("name")]):
+            return None, "agent_proposal_mismatch"
+        return {"name": call["name"], "arguments": dict(allowed_calls[call["name"]])}, ""
+
+
+class MemoryAgent(_NeedleRoleAgent):
+    """Select the saved-notes or conversation-history search for one task."""
+
+    def __init__(self):
+        super().__init__(_MEMORY_AGENT_TOOLS, _MEMORY_AGENT_SYSTEM)
+
+    def select_search(self, task):
+        source = task.payload["source"]
+        query = task.payload["query"]
+        scope = task.payload["scope"]
+        allowed_calls = {
+            "search_notes": {"query": query},
+            "search_conversation_history": {"query": query, "scope": scope},
+        }
+        prompt = (
+            f"Requested saved source: {source}. Topic: {query}. Session scope: {scope}. "
+            "Choose the matching search tool from the two available. Preserve the topic and scope exactly. "
+            "Do not search the device or write an answer."
+        )
+        return self._one_call(prompt, allowed_calls)
+
+
+class DeviceAgent(_NeedleRoleAgent):
+    """Select one current, read-only device-status tool after retrieval."""
+
+    def __init__(self):
+        super().__init__(_DEVICE_AGENT_TOOLS, _DEVICE_AGENT_SYSTEM)
+
+    def select_read(self, task):
+        fact = task.payload["fact"]
+        source_id = task.payload["source_id"]
+        retrieval_status = task.payload["retrieval_status"]
+        allowed_calls = {name: {} for name in LIVE_READS}
+        source_context = (f"The Memory Agent verified historical source #{source_id}."
+                          if retrieval_status == "found" else
+                          f"The Memory Agent returned retrieval status {retrieval_status}; there is no verified source ID.")
+        prompt = (
+            f"Read current device fact: {fact}. {source_context} "
+            "Choose the one read-only tool that measures that fact from the six available. "
+            "Use an empty argument object; do not compare the old evidence with the current reading."
+        )
+        return self._one_call(prompt, allowed_calls)
+
+
+def _get_memory_agent():
+    global _memory_agent
+    with _NEEDLE_LOCK:
+        if _memory_agent is None:
+            _memory_agent = MemoryAgent()
+        return _memory_agent
+
+
+def _get_device_agent():
+    global _device_agent
+    with _NEEDLE_LOCK:
+        if _device_agent is None:
+            _device_agent = DeviceAgent()
+        return _device_agent
+
+
 @dataclass(frozen=True)
 class MultiAgentPlan:
     source: str
     query: str
     scope: str
-    state_tool: str
-    state_label: str
-    steps: tuple[str, ...] = ("retrieval", "os_action", "verifier")
+    state_fact: str
+    steps: tuple[str, ...] = ("memory_agent", "device_agent")
     max_handoffs: int = MAX_HANDOFFS
 
     def __post_init__(self):
@@ -81,10 +232,10 @@ class MultiAgentPlan:
             raise ValueError("invalid retrieval query")
         if self.scope not in {"all", "current_session", "previous_session"}:
             raise ValueError("invalid retrieval scope")
-        if (self.state_tool not in LIVE_READS or self.state_tool not in READ_ONLY_TOOLS
-                or self.state_label != LIVE_READS[self.state_tool]):
-            raise ValueError("invalid live-state tool")
-        if self.steps != ("retrieval", "os_action", "verifier") or self.max_handoffs != MAX_HANDOFFS:
+        if (not isinstance(self.state_fact, str) or not 1 <= len(self.state_fact) <= MAX_TOPIC_CHARS
+                or _state_tool(self.state_fact) is None):
+            raise ValueError("invalid live-state request")
+        if self.steps != ("memory_agent", "device_agent") or self.max_handoffs != MAX_HANDOFFS:
             raise ValueError("invalid multi-agent plan")
 
 
@@ -111,8 +262,8 @@ class LiveReading:
 _TASK_FIELDS = {
     "planner": frozenset({"query"}),
     "retrieval": frozenset({"source", "query", "scope"}),
-    "os_action": frozenset({"tool", "source_id"}),
-    "verifier": frozenset({"plan", "evidence", "live"}),
+    "os_action": frozenset({"fact", "source_id", "retrieval_status"}),
+    "verifier": frozenset({"plan", "evidence", "live", "retrieval_status", "retrieval_reason"}),
 }
 _RESULT_STATUSES = {
     "planner": frozenset({"planned", "not_applicable", "unresolved", "cancelled"}),
@@ -145,14 +296,23 @@ class AgentTask:
                     or not 1 <= len(self.payload["query"]) <= MAX_TOPIC_CHARS
                     or self.payload["scope"] not in {"all", "current_session", "previous_session"}):
                 raise ValueError("invalid retrieval task")
-        if self.role == "os_action" and (self.payload["tool"] not in LIVE_READS
-                                          or type(self.payload["source_id"]) is not int
-                                          or self.payload["source_id"] < 1):
+        if self.role == "os_action" and (not isinstance(self.payload["fact"], str)
+                                          or not 1 <= len(self.payload["fact"]) <= MAX_TOPIC_CHARS
+                                          or _state_tool(self.payload["fact"]) is None
+                                          or self.payload["retrieval_status"] not in {"found", "no_evidence", "unavailable"}
+                                          or (self.payload["retrieval_status"] == "found"
+                                              and (type(self.payload["source_id"]) is not int
+                                                   or self.payload["source_id"] < 1))
+                                          or (self.payload["retrieval_status"] != "found"
+                                              and self.payload["source_id"] is not None)):
             raise ValueError("invalid live-state task")
         if self.role == "verifier" and (not isinstance(self.payload["plan"], MultiAgentPlan)
                                          or self.payload["evidence"] is not None
                                          and not isinstance(self.payload["evidence"], RetrievedEvidence)
-                                         or not isinstance(self.payload["live"], LiveReading)):
+                                         or not isinstance(self.payload["live"], LiveReading)
+                                         or self.payload["retrieval_status"] not in {"found", "no_evidence", "unavailable"}
+                                         or self.payload["retrieval_reason"] is not None
+                                         and not isinstance(self.payload["retrieval_reason"], str)):
             raise ValueError("invalid verifier task")
         object.__setattr__(self, "payload", MappingProxyType(dict(self.payload)))
 
@@ -180,9 +340,11 @@ class AgentResult:
             if not isinstance(self.output, RetrievedEvidence) or self.source_id != self.output.record_id:
                 raise ValueError("retrieval must return evidence with its source ID")
         if self.role == "os_action" and self.status == "proposed":
-            if (type(self.output) is not dict or self.source_id is None
-                    or self.output != {"name": self.output.get("name"), "arguments": {}}):
-                raise ValueError("OS Action Agent must return one empty-argument proposal")
+            if (type(self.output) is not dict
+                    or set(self.output) != {"name", "arguments"}
+                    or not isinstance(self.output.get("name"), str)
+                    or self.output.get("arguments") != {}):
+                raise ValueError("Device Agent must return one empty-argument proposal")
         if self.role == "verifier" and self.status in {"verified", "partial"} and not isinstance(self.output, str):
             raise ValueError("verifier must return a response")
 
@@ -222,12 +384,12 @@ def _build_plan(query):
         scope = "current_session"
     if source == "notes" and scope != "all":
         return None
-    state_tool = _state_tool(match["fact"])
-    if not topic or len(topic) > MAX_TOPIC_CHARS or state_tool is None:
+    state_fact = " ".join(match["fact"].split()).strip()
+    if not topic or len(topic) > MAX_TOPIC_CHARS or not state_fact or len(state_fact) > MAX_TOPIC_CHARS:
         return None
     if any(ord(character) < 32 for character in topic):
         return None
-    return MultiAgentPlan(source, topic, scope, state_tool, LIVE_READS[state_tool])
+    return MultiAgentPlan(source, topic, scope, state_fact)
 
 
 def plan_request(task):
@@ -246,14 +408,23 @@ def plan_request(task):
 
 
 def retrieve_evidence(task, execute):
-    """Read notes or history and require a source-checked structured result."""
+    """Let MemoryAgent select one search, execute it, and validate its evidence."""
     if task.role != "retrieval":
         raise ValueError("retrieval agent received a task for another role")
     source, query, scope = (task.payload[name] for name in ("source", "query", "scope"))
-    if source == "notes":
-        name, arguments = "search_notes", {"query": query}
-    else:
-        name, arguments = "search_conversation_history", {"query": query, "scope": scope, "source_tool": ""}
+    try:
+        proposal, reason = _get_memory_agent().select_search(task)
+    except Exception:
+        return AgentResult("retrieval", task.task_id, "unavailable", reason="memory_agent_unavailable")
+    if proposal is None:
+        return AgentResult("retrieval", task.task_id, "unavailable", reason=reason)
+    name = proposal["name"]
+    expected_name = "search_notes" if source == "notes" else "search_conversation_history"
+    if name != expected_name:
+        return AgentResult("retrieval", task.task_id, "unavailable", reason="memory_source_mismatch")
+    arguments = dict(proposal["arguments"])
+    if name == "search_conversation_history":
+        arguments["source_tool"] = ""
     result = execute(name, arguments)
     if result is None:
         return AgentResult("retrieval", task.task_id, "unavailable", reason="empty_tool_result")
@@ -303,35 +474,72 @@ def retrieve_evidence(task, execute):
 
 
 def propose_live_read(task):
-    """OS Action Agent proposes only the planned read-only tool with empty args."""
+    """Let DeviceAgent select a current read-only tool; never execute it here."""
     if task.role != "os_action":
         raise ValueError("OS Action Agent received a task for another role")
+    expected_tool = _state_tool(task.payload["fact"])
+    if expected_tool is None:
+        return AgentResult("os_action", task.task_id, "unavailable", source_id=task.payload["source_id"],
+                           reason="unsupported_device_fact")
+    try:
+        proposal, reason = _get_device_agent().select_read(task)
+    except Exception:
+        return AgentResult("os_action", task.task_id, "unavailable", source_id=task.payload["source_id"],
+                           reason="device_agent_unavailable")
+    if proposal is None:
+        return AgentResult("os_action", task.task_id, "unavailable", source_id=task.payload["source_id"],
+                           reason=reason)
+    if proposal["name"] != expected_tool:
+        return AgentResult("os_action", task.task_id, "unavailable", source_id=task.payload["source_id"],
+                           reason="device_tool_mismatch")
     return AgentResult("os_action", task.task_id, "proposed",
-                       {"name": task.payload["tool"], "arguments": {}},
+                       proposal,
                        source_id=task.payload["source_id"])
 
 
 def verify_and_respond(task):
-    """Verifier checks evidence/tool identity, then returns a source-labelled summary."""
+    """Check evidence/tool identity and report independent retrieval/live outcomes."""
     if task.role != "verifier":
         raise ValueError("verifier received a task for another role")
     plan = task.payload["plan"]
     evidence = task.payload["evidence"]
     live = task.payload["live"]
+    retrieval_status = task.payload["retrieval_status"]
+    retrieval_reason = task.payload["retrieval_reason"]
+    if live.tool not in LIVE_READS:
+        return AgentResult("verifier", task.task_id, "unavailable",
+                           source_id=evidence.record_id if evidence else None,
+                           reason="source_or_tool_mismatch")
+    state_label = LIVE_READS[live.tool]
     if evidence is None:
-        return AgentResult("verifier", task.task_id, "unavailable", reason="no_retrieved_evidence")
-    if evidence.source != plan.source or live.tool != plan.state_tool:
+        if retrieval_status == "no_evidence" and retrieval_reason == "no_matching_evidence":
+            retrieval_text = (f"No matching notes were found for '{plan.query}'." if plan.source == "notes"
+                              else f"No matching conversation history was found for '{plan.query}'.")
+            reason = "no_matching_evidence"
+        elif retrieval_status == "unavailable":
+            retrieval_text = "I couldn't complete or verify the saved-information search."
+            reason = retrieval_reason or "retrieval_unavailable"
+        else:
+            retrieval_text = "I couldn't verify the saved-information result."
+            reason = retrieval_reason or "retrieval_not_verified"
+        if live.success and live.text:
+            response = f"{retrieval_text}\n\nCurrent {state_label} ({live.tool}):\n{live.text}"
+        else:
+            response = (f"{retrieval_text}\n\nI couldn't verify current {state_label} "
+                        f"({live.tool}: {live.status}).")
+        return AgentResult("verifier", task.task_id, "partial", response, reason=reason)
+    if retrieval_status != "found" or evidence.source != plan.source:
         return AgentResult("verifier", task.task_id, "unavailable", source_id=evidence.record_id,
                            reason="source_or_tool_mismatch")
     source_label = "saved note" if evidence.source == "notes" else "historical conversation"
     saved = (f"{source_label.title()} #{evidence.record_id}: {evidence.title}"
              f" ({evidence.timestamp or 'time unavailable'}).\nSaved excerpt: {evidence.snippet}")
     if not live.success or not live.text:
-        response = (f"{saved}\n\nI couldn't verify current {plan.state_label} "
-                    f"({plan.state_tool}: {live.status}). No comparison was made.")
+        response = (f"{saved}\n\nI couldn't verify current {state_label} "
+                    f"({live.tool}: {live.status}). No comparison was made.")
         return AgentResult("verifier", task.task_id, "partial", response,
                            source_id=evidence.record_id, reason="live_state_unavailable")
-    response = (f"{saved}\n\nCurrent {plan.state_label} ({plan.state_tool}):\n{live.text}\n\n"
+    response = (f"{saved}\n\nCurrent {state_label} ({live.tool}):\n{live.text}\n\n"
                 "The saved excerpt is historical evidence; the system reading is current.")
     return AgentResult("verifier", task.task_id, "verified", response,
                        source_id=evidence.record_id)
@@ -353,7 +561,7 @@ def orchestrate_if_requested(query, registry):
     planner = plan_request(planner_task)
     if planner.status == "not_applicable":
         return None
-    trace = [_trace(planner_task, planner,
+    trace = [_trace(planner_task, planner, component="bounded_coordinator",
                     planned_roles=list(planner.output.steps) if planner.status == "planned" else [])]
     if planner.status == "cancelled":
         return {"route": "multi_agent", "success": False, "status": "cancelled",
@@ -413,44 +621,44 @@ def orchestrate_if_requested(query, registry):
     elif source_conflict:
         retrieval_result = AgentResult("retrieval", retrieval_task.task_id,
                                        "unavailable", reason="source_id_mismatch")
-    trace.append(_trace(retrieval_task, retrieval_result, source=plan.source, scope=plan.scope))
+    trace.append(_trace(retrieval_task, retrieval_result, agent="Memory Agent", backend="Needle",
+                        source=plan.source, scope=plan.scope))
     evidence = retrieval_result.output if retrieval_result.status == "found" else None
-    if evidence is None:
-        if plan.source == "notes":
-            not_found = f"No matching notes were found for '{plan.query}'."
-        else:
-            not_found = f"No matching conversation history was found for '{plan.query}'."
-        message = f"{not_found} I did not check current {plan.state_label}."
-        return {"route": "multi_agent", "success": False, "status": "partial",
-                "reason": retrieval_result.reason, "response": message,
-                "trace": trace, "calls": calls}
+    retrieval_status = retrieval_result.status
+    retrieval_reason = retrieval_result.reason
     if time.monotonic() >= deadline:
         return {"route": "multi_agent", "success": False, "status": "partial",
                 "reason": "handoff_timeout", "response": "The multi-agent time limit expired before the live check.",
                 "trace": trace, "calls": calls}
 
-    action_task = _new_task("os_action", {"tool": plan.state_tool, "source_id": evidence.record_id},
+    evidence_id = evidence.record_id if evidence is not None else None
+    action_task = _new_task("os_action", {"fact": plan.state_fact, "source_id": evidence_id,
+                                           "retrieval_status": retrieval_status},
                             retrieval_task.task_id)
     action = propose_live_read(action_task)
+    expected_tool = _state_tool(plan.state_fact)
     if (not _task_matches(action_task, action) or action.status != "proposed"
             or not isinstance(action.output, dict)
-            or action.output != {"name": plan.state_tool, "arguments": {}}
-            or action.source_id != evidence.record_id):
-        trace.append(_trace(action_task, action, tool=plan.state_tool, decision="rejected"))
+            or action.output != {"name": expected_tool, "arguments": {}}
+            or action.source_id != evidence_id):
+        trace.append(_trace(action_task, action, agent="Device Agent", backend="Needle",
+                            tool=action.output.get("name") if isinstance(action.output, dict) else None,
+                            decision="rejected"))
         return {"route": "multi_agent", "success": False, "status": "partial",
                 "reason": "tool_proposal_rejected", "response": "The live read proposal was rejected; no OS tool ran.",
                 "trace": trace, "calls": calls}
     try:
-        live_result = execute(plan.state_tool, {})
+        live_result = execute(expected_tool, {})
     except (TypeError, ValueError):
         live_result = None
-    trace.append(_trace(action_task, action, tool=plan.state_tool, arguments={}, decision="accepted"))
+    trace.append(_trace(action_task, action, agent="Device Agent", backend="Needle",
+                        tool=expected_tool, arguments={}, decision="accepted"))
     if live_result is None:
-        live = LiveReading(plan.state_tool, False, "invalid_arguments", "")
+        live = LiveReading(expected_tool, False, "invalid_arguments", "")
     else:
         raw = getattr(live_result, "result", None)
         text = raw if isinstance(raw, str) else "" if raw is None else str(raw)
-        live = LiveReading(plan.state_tool, getattr(live_result, "success", False) is True,
+        live = LiveReading(expected_tool, getattr(live_result, "success", False) is True,
                            str(getattr(live_result, "status", "error"))[:64],
                            text[:MAX_LIVE_RESULT_CHARS])
     if time.monotonic() >= deadline:
@@ -458,17 +666,27 @@ def orchestrate_if_requested(query, registry):
                 "reason": "handoff_timeout", "response": "The multi-agent time limit expired during the live check.",
                 "trace": trace, "calls": calls}
 
-    verifier_task = _new_task("verifier", {"plan": plan, "evidence": evidence, "live": live},
+    verifier_task = _new_task("verifier", {"plan": plan, "evidence": evidence, "live": live,
+                                            "retrieval_status": retrieval_status,
+                                            "retrieval_reason": retrieval_reason},
                               action_task.task_id)
     verification = verify_and_respond(verifier_task)
     if not _task_matches(verifier_task, verification):
         verification = AgentResult("verifier", verifier_task.task_id,
                                    "unavailable", source_id=evidence.record_id,
                                    reason="contract_violation")
-    trace.append(_trace(verifier_task, verification))
+    trace.append(_trace(verifier_task, verification, component="deterministic_source_validator"))
     return {"route": "multi_agent", "success": verification.status == "verified",
             "status": "success" if verification.status == "verified" else "partial",
+            "reason": verification.reason,
             "response": verification.output or "I couldn't verify both sources.",
             "trace": trace, "calls": calls,
-            "source": {"type": evidence.source, "id": evidence.record_id,
-                       "title": evidence.title, "timestamp": evidence.timestamp}}
+            "source": ({"type": evidence.source, "id": evidence.record_id,
+                        "title": evidence.title, "timestamp": evidence.timestamp}
+                       if evidence is not None else None),
+            "evidence": ({"type": evidence.source, "id": evidence.record_id,
+                          "title": evidence.title, "timestamp": evidence.timestamp,
+                          "snippet": evidence.snippet}
+                         if evidence is not None else None),
+            "live": {"tool": live.tool, "label": LIVE_READS[live.tool],
+                     "success": live.success, "status": live.status, "text": live.text}}

@@ -33,21 +33,21 @@
     "query": "Find my notes about unicorn protocol and check current RAM.",
     "expected_route": "multi_agent",
     "expected_status": "partial",
-    "expected_calls": ["search_notes"],
+    "expected_calls": ["search_notes", "ram_status"],
     "expected_source": "notes",
     "expected_scope": "all",
     "expected_retrieval_status": "no_evidence",
-    "response_contains": ["No matching notes", "I did not check current RAM"]
+    "response_contains": ["No matching notes", "Current RAM (ram_status)"]
   },
   {
     "query": "Search my conversation history for unicorn protocol and check current RAM.",
     "expected_route": "multi_agent",
     "expected_status": "partial",
-    "expected_calls": ["search_conversation_history"],
+    "expected_calls": ["search_conversation_history", "ram_status"],
     "expected_source": "conversation_history",
     "expected_scope": "all",
     "expected_retrieval_status": "no_evidence",
-    "response_contains": ["No matching conversation history", "I did not check current RAM"]
+    "response_contains": ["No matching conversation history", "Current RAM (ram_status)"]
   },
   {
     "query": "Find my notes about battery and check current network status.",
