@@ -409,7 +409,47 @@ links its result ID to the turn ID.
 Each full run took about 104.6 seconds; neither changed swap or left child
 processes. The evaluator used disposable history and a simulated disk result.
 
-### General bounded multi-agent read workflow
+### Current parallel Needle multi-agent read workflow
+
+The current implementation accepts an explicit English request that combines
+one note/history search with one current read-only system check. A deterministic
+coordinator creates sibling tasks for the Memory Agent and Device Agent. Each
+agent uses Needle with a role-specific tool catalog and runs in its own
+short-lived Python process. Their selections can overlap without calling
+Needle's native runtime from two threads in one process. The parent validates
+each proposal before its selected read-only function can run through the active
+CLI or web registry.
+
+The Memory Agent can select `search_notes` or `search_conversation_history`;
+the Device Agent can select one of six read-only checks (`disk_usage`,
+`ram_status`, `cpu_info`, `cpu_temperature`, `system_uptime`, or
+`battery_status`). Their tool calls are independent and can run in parallel.
+The Device Agent does not wait for a matching historical record, so the
+verifier can still report a current reading when retrieval finds no match. The
+verifier checks the source and record ID, tool identity, and both branch
+outcomes before combining them. The planner and verifier remain deterministic
+code; Needle selects each specialist's function, but does not execute it.
+
+Each agent inference has a 30-second timeout. A timeout ends a slow Needle
+worker process but cannot interrupt a tool function once it is running. The two
+temporary Needle processes increase peak memory during a combined request. The
+Raspberry Pi figures in the historical section below describe the prior
+sequential deterministic implementation and do not measure this version. The
+parallel version must be benchmarked again for process-tree RSS, elapsed time,
+available RAM, and swap. The general router model now loads lazily, so it does
+not keep an unused third model instance resident for this route.
+
+To capture three real process-tree samples for the current path on the Pi, run:
+
+```sh
+./venv/bin/python scripts/benchmark_multi_agent.py --output ~/emberos-baseline/multi-agent-parallel.json --repeats 3
+```
+
+Each sample uses a disposable conversation database and the real read-only RAM
+tool. The script checks that both Needle agents and both read-only calls
+completed; it does not read or modify the user's saved history.
+
+### Previous sequential deterministic workflow and Pi baseline
 
 `emberos/multi_agent.py` adds a second, more general workflow for an explicit
 English request that combines one note/history search with one current

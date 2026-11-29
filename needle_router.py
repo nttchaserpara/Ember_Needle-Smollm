@@ -25,6 +25,7 @@ import re
 from datetime import date
 from pathlib import Path
 import platform
+import threading
 
 import needle
 
@@ -521,7 +522,27 @@ ALL_TOOLS = [
     undo_last_action,
 ]
 
-needle_agent = needle.Needle(tools=ALL_TOOLS, tool_index_path=str(data_dir() / "tools.idx"))
+class _LazyNeedleAgent:
+    """Load the general router model only when a request needs that route."""
+
+    def __init__(self):
+        self._agent = None
+        self._lock = threading.Lock()
+
+    def _get(self):
+        if self._agent is None:
+            with self._lock:
+                if self._agent is None:
+                    self._agent = needle.Needle(
+                        tools=ALL_TOOLS, tool_index_path=str(data_dir() / "tools.idx")
+                    )
+        return self._agent
+
+    def __getattr__(self, name):
+        return getattr(self._get(), name)
+
+
+needle_agent = _LazyNeedleAgent()
 
 _LOW_CONFIDENCE_PLATFORMS = {"aarch64", "armv7l", "armv6l"}
 
