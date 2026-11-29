@@ -343,6 +343,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       border-color: var(--orange-primary);
       color: var(--orange-hover);
     }
+    .header-btn.clear-chat-btn {
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 7px 11px;
+    }
 
     /* Welcome screen */
     #welcome-screen {
@@ -384,40 +390,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
     .welcome-input-area {
       width: 100%;
-      max-width: 680px;
+      max-width: 820px;
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
     .welcome-form {
-      display: flex;
-      gap: 12px;
-      align-items: flex-end;
-    }
-    .welcome-quick-btns {
-      display: flex;
-      gap: 10px;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-    .welcome-quick-btn {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
-      font-family: inherit;
-      font-size: 0.8rem;
-      padding: 8px 16px;
-      border-radius: 20px;
-      cursor: pointer;
-      transition: all 0.15s;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .welcome-quick-btn:hover {
-      border-color: var(--orange-primary);
-      color: var(--orange-hover);
-      background: rgba(255, 107, 53, 0.08);
+      width: 100%;
     }
 
     /* Main Chat Container */
@@ -466,15 +445,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
       align-items: flex-end;
     }
     .msg-user .bubble {
-      background: var(--user-bubble);
-      border: 1px solid var(--border-highlight);
+      background: linear-gradient(180deg, #34251f 0%, #26232a 58%, #211f25 100%);
+      border: 1px solid rgba(214, 126, 83, 0.52);
       border-radius: 18px 18px 4px 18px;
       padding: 12px 18px;
       color: var(--text-main);
       font-size: 0.95rem;
       line-height: 1.5;
       max-width: 85%;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      min-width: 0;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.09),
+                  0 2px 4px rgba(0,0,0,0.34),
+                  0 7px 18px rgba(0,0,0,0.28);
     }
 
     .msg-ember {
@@ -482,17 +464,29 @@ HTML_PAGE = r"""<!DOCTYPE html>
       align-items: flex-start;
     }
     .msg-ember .bubble {
-      background: var(--ember-bubble);
-      border: 1px solid var(--border-subtle);
+      background: linear-gradient(180deg, #252a34 0%, #20242d 58%, #1b1f28 100%);
+      border: 1px solid #343b48;
       border-left: 3px solid var(--orange-primary);
       border-radius: 4px 18px 18px 18px;
       padding: 14px 20px;
       color: var(--text-main);
       font-size: 0.95rem;
       line-height: 1.6;
-      width: 100%;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+      width: fit-content;
+      max-width: 100%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.1),
+                  0 2px 4px rgba(0,0,0,0.36),
+                  0 7px 18px rgba(0,0,0,0.3);
       position: relative;
+    }
+    .bubble-content {
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
     .msg-timestamp {
       display: block;
@@ -503,19 +497,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
       opacity: 0.7;
     }
     .copy-btn {
-      position: absolute;
-      top: 10px;
-      right: 10px;
+      position: static;
+      align-self: flex-end;
       background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-dim);
+      border: 1px solid #3b414c;
+      color: var(--text-muted);
       font-family: inherit;
       font-size: 0.68rem;
       padding: 3px 8px;
       border-radius: 6px;
       cursor: pointer;
-      opacity: 0;
-      transition: opacity 0.15s, color 0.15s;
+      opacity: 0.72;
+      margin-top: 3px;
+      transition: opacity 0.15s, color 0.15s, border-color 0.15s;
     }
     .msg-ember .bubble:hover .copy-btn {
       opacity: 1;
@@ -534,6 +528,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       overflow-x: auto;
       margin: 8px 0;
       color: #e5e7eb;
+      max-width: 100%;
     }
     .bubble code {
       font-family: Consolas, Monaco, monospace;
@@ -547,15 +542,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
     /* Translucent Benchmark Dropdown */
     .meta-dropdown {
       margin-top: 8px;
-      background: rgba(20, 24, 32, 0.45);
-      border: 1px solid rgba(255, 107, 53, 0.15);
+      align-self: flex-start;
+      width: min(100%, 720px);
+      background: linear-gradient(180deg, rgba(31, 35, 44, 0.88), rgba(20, 24, 32, 0.9));
+      border: 1px solid rgba(255, 255, 255, 0.07);
       backdrop-filter: blur(8px);
       border-radius: 8px;
       font-size: 0.78rem;
       color: var(--text-dim);
       overflow: hidden;
-      transition: all 0.2s ease;
-      width: 100%;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.2), 0 5px 14px rgba(0,0,0,0.16);
+      transition: border-color 0.2s ease, background 0.2s ease;
     }
     .meta-dropdown:hover {
       border-color: rgba(255, 107, 53, 0.35);
@@ -625,106 +622,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
       50% { opacity: 1; transform: scale(1.1); }
     }
 
-    /* Quick Actions */
-    .quick-actions-wrapper {
-      max-width: 820px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 0 20px 8px 20px;
-      display: flex;
-      justify-content: flex-start;
-      position: relative;
-    }
-    .quick-actions-btn {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
-      font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 600;
-      padding: 8px 20px;
-      border-radius: 20px;
-      cursor: pointer;
-      transition: all 0.15s;
-      letter-spacing: 0.3px;
-    }
-    .quick-actions-btn:hover,
-    .quick-actions-btn.active {
-      border-color: var(--orange-primary);
-      color: var(--orange-hover);
-      background: rgba(255, 107, 53, 0.08);
-    }
-    .quick-actions-panel {
-      position: fixed;
-      bottom: 90px;
-      left: 20px;
-      right: 20px;
-      width: auto;
-      max-width: 820px;
-      margin: 0 auto;
-      background: var(--bg-card);
-      border: 1px solid var(--border-highlight);
-      border-radius: 12px;
-      padding: 12px;
-      box-shadow: 0 -8px 32px rgba(0,0,0,0.4);
-      backdrop-filter: blur(8px);
-      z-index: 100;
-      animation: slideUp 0.15s ease-out;
-    }
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .quick-actions-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-      gap: 8px;
-    }
-    .qa-item {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-muted);
-      font-family: inherit;
-      font-size: 0.78rem;
-      padding: 8px 12px;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 0.12s;
-      text-align: left;
-    }
-    .qa-item:hover {
-      border-color: var(--orange-primary);
-      color: var(--orange-hover);
-      background: rgba(255, 107, 53, 0.06);
-    }
-    .qa-item.clear-action {
-      color: var(--orange-hover);
-      border-color: var(--orange-dim);
-    }
-
     /* Input Area */
     footer {
-      background: var(--bg-surface);
-      border-top: 1px solid var(--border-subtle);
-      padding: 14px 24px;
+      background: transparent;
+      padding: 12px 20px 18px;
     }
-    .input-form {
+    .input-form,
+    .welcome-form {
       max-width: 820px;
       margin: 0 auto;
-      display: flex;
-      gap: 12px;
-      align-items: flex-end;
     }
     .input-box-wrapper {
-      flex: 1;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 8px 14px;
+      background: linear-gradient(180deg, #191d25, #151820);
+      border: 1px solid #343a47;
+      border-radius: 18px;
+      padding: 13px 14px 10px;
       display: flex;
-      align-items: flex-end;
-      gap: 8px;
-      transition: border-color 0.2s, box-shadow 0.2s;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+      position: relative;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
     }
     .input-box-wrapper:focus-within {
       border-color: var(--orange-primary);
@@ -733,6 +651,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     textarea#user-input,
     textarea#user-input-footer {
       width: 100%;
+      min-width: 0;
       background: transparent;
       border: none;
       outline: none;
@@ -741,8 +660,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       font-size: 0.95rem;
       line-height: 1.4;
       resize: none;
-      max-height: 120px;
-      min-height: 24px;
+      max-height: 168px;
+      min-height: 58px;
+      padding: 2px 1px;
+      overflow-y: auto;
     }
     .char-counter {
       font-size: 0.65rem;
@@ -751,6 +672,144 @@ HTML_PAGE = r"""<!DOCTYPE html>
       padding-bottom: 4px;
       white-space: nowrap;
       opacity: 0.6;
+    }
+    .composer-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .composer-actions-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .commands-trigger {
+      width: 36px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+      flex: 0 0 auto;
+    }
+    .commands-trigger:hover,
+    .commands-trigger[aria-expanded="true"] {
+      color: var(--orange-hover);
+      background: rgba(255, 107, 53, 0.1);
+      border-color: rgba(255, 107, 53, 0.2);
+    }
+    .commands-trigger svg { transform: rotate(180deg); transition: transform 0.15s; }
+    .commands-trigger[aria-expanded="true"] svg { transform: rotate(0); }
+    .commands-trigger:focus-visible,
+    .command-option:focus-visible,
+    button#send-btn:focus-visible,
+    button#welcome-send-btn:focus-visible {
+      outline: 2px solid var(--orange-hover);
+      outline-offset: 2px;
+    }
+    .command-menu {
+      position: fixed;
+      z-index: 1000;
+      width: min(360px, calc(100vw - 24px));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: #20242d;
+      border: 1px solid #414755;
+      border-radius: 14px;
+      padding: 6px;
+      box-shadow: 0 14px 42px rgba(0, 0, 0, 0.5);
+    }
+    .command-menu[hidden] { display: none; }
+    .command-option[hidden] { display: none; }
+    .command-option {
+      width: 100%;
+      min-height: 56px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 3px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-main);
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .command-option:hover,
+    .command-option[aria-selected="true"] {
+      background: rgba(255, 107, 53, 0.13);
+      border-color: rgba(255, 107, 53, 0.28);
+    }
+    .command-option code {
+      color: #ff9f70;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.84rem;
+      background: transparent;
+      padding: 0;
+    }
+    .command-option span {
+      color: var(--text-muted);
+      font-size: 0.76rem;
+    }
+    .draft-hint {
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      line-height: 1.3;
+      max-width: 270px;
+    }
+    .draft-hint[hidden] { display: none; }
+    button#send-btn,
+    button#welcome-send-btn {
+      background: linear-gradient(135deg, var(--orange-primary), #e65100);
+      border: none;
+      outline: none;
+      color: white;
+      padding: 0 16px;
+      border-radius: 11px;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 650;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      flex: 0 0 auto;
+    }
+    button#send-btn:hover:not(:disabled),
+    button#welcome-send-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, var(--orange-hover), var(--orange-primary));
+      box-shadow: 0 0 14px var(--orange-glow);
+      transform: translateY(-1px);
+    }
+    button#send-btn:disabled,
+    button#welcome-send-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    @media (max-width: 560px) {
+      #welcome-screen { padding: 26px 16px 20px; gap: 20px; }
+      .welcome-logo { height: 58px; }
+      footer { padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); }
+      .input-box-wrapper { border-radius: 16px; padding: 11px 12px 9px; }
+      textarea#user-input, textarea#user-input-footer { min-height: 62px; font-size: 16px; }
+      #chat-container { padding: 18px 12px; }
+      .draft-hint { max-width: 205px; }
+      button#send-btn, button#welcome-send-btn { padding: 0 13px; }
+      .header-btn.clear-chat-btn { padding: 7px 9px; }
+      .header-inner { max-width: 100%; }
     }
     .toast {
       position: fixed;
@@ -777,33 +836,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
       75%  { opacity: 1; }
       100% { opacity: 0; transform: translateX(-50%) translateY(-4px); }
     }
-    button#send-btn,
-    button#welcome-send-btn {
-      background: linear-gradient(135deg, var(--orange-primary), #e65100);
-      border: none;
-      outline: none;
-      color: white;
-      padding: 10px 18px;
-      border-radius: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      height: 42px;
-    }
-    button#send-btn:hover:not(:disabled),
-    button#welcome-send-btn:hover:not(:disabled) {
-      background: linear-gradient(135deg, var(--orange-hover), var(--orange-primary));
-      box-shadow: 0 0 14px var(--orange-glow);
-      transform: translateY(-1px);
-    }
-    button#send-btn:disabled,
-    button#welcome-send-btn:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
   </style>
 </head>
 <body>
@@ -820,15 +852,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
       </div>
     </div>
       <div class="header-right">
-        <button class="header-btn" type="button" onclick="triggerHistory()" title="History">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/>
-          </svg>
-        </button>
-        <button class="header-btn" type="button" data-quick-actions-trigger onclick="toggleQuickActions(this)" title="Quick Actions">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/>
-          </svg>
+        <button class="header-btn clear-chat-btn" type="button" onclick="clearChat()" title="Clear Chat">
+          Clear Chat
         </button>
       </div>
     </div>
@@ -847,76 +872,78 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="input-box-wrapper">
           <textarea id="user-input" rows="1"
             placeholder="Type a command or question..."
+            role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
+            aria-controls="command-menu" aria-expanded="false"
             onkeydown="handleKeyDown(event)"></textarea>
-          <span class="char-counter" id="char-counter">0</span>
+          <div class="composer-actions">
+            <div class="composer-actions-left">
+              <button class="commands-trigger" type="button" data-commands-trigger
+                      aria-label="Commands" aria-haspopup="listbox" aria-expanded="false"
+                      aria-controls="command-menu" title="Commands" onclick="toggleCommands(this)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <span class="char-counter" id="char-counter">0</span>
+              <span class="draft-hint" id="draft-hint-welcome" aria-live="polite" hidden>Clear the draft to use a command.</span>
+            </div>
+            <button type="submit" id="welcome-send-btn" aria-label="Send message">
+              Send
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
-        <button type="submit" id="welcome-send-btn">Send</button>
       </form>
-      <div class="welcome-quick-btns">
-        <button type="button" class="welcome-quick-btn" onclick="triggerHistory()">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/>
-          </svg>
-          History
-        </button>
-        <button type="button" class="welcome-quick-btn" data-quick-actions-trigger onclick="toggleQuickActions(this)">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/>
-          </svg>
-          Quick Actions
-        </button>
-        <button type="button" class="welcome-quick-btn" onclick="sendPromptFromPanel('show ram status and disk space')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3a4.237 4.237 0 0 0-6 0zm-4-4l2 2a7.074 7.074 0 0 1 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/>
-          </svg>
-          Status
-        </button>
-      </div>
     </div>
   </div>
 
   <main id="chat-container" class="chat-hidden">
-    <div class="msg-wrapper msg-ember">
-      <div class="bubble">
-        👋 <strong>Welcome to EmberOS Web Terminal!</strong><br>
-        Ask system commands, inspect resources, or manage tasks. Your request executes securely on this machine.
-        <span class="msg-timestamp" id="welcome-timestamp"></span>
-      </div>
-    </div>
   </main>
 
   <footer id="main-footer" class="footer-hidden">
-    <div class="quick-actions-wrapper">
-      <button type="button" class="quick-actions-btn" id="quick-actions-btn"
-              data-quick-actions-trigger onclick="toggleQuickActions(this)">
-        Quick Actions
-      </button>
-    </div>
     <form class="input-form" id="chat-form" onsubmit="event.preventDefault(); handleSend();">
       <div class="input-box-wrapper">
         <textarea id="user-input-footer" rows="1"
           placeholder="Type a command or question..."
+          role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
+          aria-controls="command-menu" aria-expanded="false"
           onkeydown="handleKeyDown(event)"></textarea>
-        <span class="char-counter" id="char-counter-footer">0</span>
+        <div class="composer-actions">
+          <div class="composer-actions-left">
+            <button class="commands-trigger" type="button" data-commands-trigger
+                    aria-label="Commands" aria-haspopup="listbox" aria-expanded="false"
+                    aria-controls="command-menu" title="Commands" onclick="toggleCommands(this)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <span class="char-counter" id="char-counter-footer">0</span>
+            <span class="draft-hint" id="draft-hint-footer" aria-live="polite" hidden>Clear the draft to use a command.</span>
+          </div>
+          <button type="submit" id="send-btn" aria-label="Send message">
+            Send
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
       </div>
-      <button type="submit" id="send-btn">Send</button>
     </form>
   </footer>
 
   <div id="toast" class="toast" hidden></div>
-  <div class="quick-actions-panel" id="quick-actions-panel-global" hidden>
-    <div class="quick-actions-grid">
-      <button type="button" class="qa-item clear-action" onclick="clearChat()">Clear Chat</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('show ram status and disk space')">RAM &amp; Disk</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('what is my system uptime?')">Uptime</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('show my tasks')">Tasks</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('check cpu info')">CPU Info</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('check cpu temperature')">Temperature</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('show disk space')">Disk Space</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('/memory')">Memory</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('/memory search')">Search History</button>
-      <button type="button" class="qa-item" onclick="sendPromptFromPanel('find large files')">Large Files</button>
-    </div>
+  <div class="command-menu" id="command-menu" role="listbox" aria-label="Commands" hidden>
+    <button type="button" class="command-option" id="command-memory" role="option" tabindex="-1" aria-selected="false" data-command="/memory">
+      <code>/memory</code><span>Show recent conversations</span>
+    </button>
+    <button type="button" class="command-option" id="command-memory-search" role="option" tabindex="-1" aria-selected="false" data-command="/memory search ">
+      <code>/memory search &lt;topic&gt;</code><span>Search saved conversations</span>
+    </button>
+    <button type="button" class="command-option" id="command-memory-clear" role="option" tabindex="-1" aria-selected="false" data-command="/memory clear">
+      <code>/memory clear</code><span>Delete saved conversation history</span>
+    </button>
   </div>
 
   <script>
@@ -943,6 +970,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
     const footerInput = document.getElementById('user-input-footer');
     const sendBtn = document.getElementById('send-btn');
     const welcomeSendBtn = document.getElementById('welcome-send-btn');
+    const commandMenu = document.getElementById('command-menu');
+    const commandOptions = Array.from(commandMenu.querySelectorAll('.command-option'));
+    let commandTrigger = null;
+    let commandSelection = 0;
     let chatStarted = false;
 
     function escapeHtml(unsafe) {
@@ -993,7 +1024,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
       const bubble = document.createElement('div');
       bubble.className = 'bubble';
-      bubble.innerHTML = formatResponseText(text);
+      const content = document.createElement('div');
+      content.className = 'bubble-content';
+      content.innerHTML = formatResponseText(text);
+      bubble.appendChild(content);
 
       if (role === 'ember') {
         const copyBtn = document.createElement('button');
@@ -1135,6 +1169,145 @@ HTML_PAGE = r"""<!DOCTYPE html>
       return chatStarted ? footerInput : welcomeInput;
     }
 
+    function getActiveCommandTrigger() {
+      return chatStarted
+        ? document.querySelector('#main-footer [data-commands-trigger]')
+        : document.querySelector('#welcome-form [data-commands-trigger]');
+    }
+
+    function setCommandExpanded(open) {
+      [welcomeInput, footerInput].forEach((input) => {
+        input.setAttribute('aria-expanded', String(open && input === getActiveInput()));
+        if (!open || input !== getActiveInput()) input.removeAttribute('aria-activedescendant');
+      });
+      document.querySelectorAll('[data-commands-trigger]').forEach((trigger) => {
+        trigger.setAttribute('aria-expanded', String(open && trigger === commandTrigger));
+      });
+    }
+
+    function visibleCommandOptions() {
+      return commandOptions.filter((option) => !option.hidden);
+    }
+
+    function updateCommandSelection() {
+      const visible = visibleCommandOptions();
+      if (!visible.length) {
+        getActiveInput().removeAttribute('aria-activedescendant');
+        commandMenu.removeAttribute('aria-activedescendant');
+        return;
+      }
+      commandSelection = Math.max(0, Math.min(commandSelection, visible.length - 1));
+      commandOptions.forEach((option) => option.setAttribute('aria-selected', 'false'));
+      const selected = visible[commandSelection];
+      selected.setAttribute('aria-selected', 'true');
+      getActiveInput().setAttribute('aria-activedescendant', selected.id);
+      commandMenu.setAttribute('aria-activedescendant', selected.id);
+      selected.scrollIntoView({ block: 'nearest' });
+    }
+
+    function filterCommandOptions(query = '') {
+      const normalized = query.toLowerCase();
+      commandOptions.forEach((option) => {
+        const label = option.querySelector('code').textContent.toLowerCase().replace(' <topic>', '');
+        option.hidden = normalized && !label.startsWith(normalized);
+      });
+      commandSelection = 0;
+      updateCommandSelection();
+    }
+
+    function positionCommandMenu() {
+      if (commandMenu.hidden || !commandTrigger) return;
+      const triggerRect = commandTrigger.getBoundingClientRect();
+      const visual = window.visualViewport;
+      const viewportTop = visual ? visual.offsetTop : 0;
+      const viewportHeight = visual ? visual.height : window.innerHeight;
+      const viewportBottom = viewportTop + viewportHeight;
+      const margin = 12;
+      const maxHeight = Math.max(80, viewportHeight - margin * 2);
+      const width = Math.min(360, window.innerWidth - margin * 2);
+      const left = Math.max(margin, Math.min(triggerRect.left, window.innerWidth - width - margin));
+
+      commandMenu.style.width = width + 'px';
+      commandMenu.style.maxHeight = maxHeight + 'px';
+      commandMenu.style.left = left + 'px';
+      commandMenu.style.right = 'auto';
+      commandMenu.style.bottom = 'auto';
+      commandMenu.style.top = 'auto';
+
+      const above = triggerRect.top - viewportTop - margin;
+      const below = viewportBottom - triggerRect.bottom - margin;
+      if (above >= Math.min(190, maxHeight) || above >= below) {
+        commandMenu.style.maxHeight = Math.min(maxHeight, Math.max(80, above)) + 'px';
+        commandMenu.style.bottom = (viewportBottom - triggerRect.top + 8) + 'px';
+      } else {
+        commandMenu.style.maxHeight = Math.min(maxHeight, Math.max(80, below)) + 'px';
+        commandMenu.style.top = (triggerRect.bottom + 8) + 'px';
+      }
+    }
+
+    function openCommandMenu(trigger, filter = '') {
+      commandTrigger = trigger || getActiveCommandTrigger();
+      if (!commandTrigger) return;
+      filterCommandOptions(filter);
+      commandMenu.hidden = false;
+      setCommandExpanded(true);
+      positionCommandMenu();
+    }
+
+    function closeCommandMenu() {
+      commandMenu.hidden = true;
+      commandOptions.forEach((option) => {
+        option.hidden = false;
+        option.setAttribute('aria-selected', 'false');
+      });
+      commandMenu.removeAttribute('aria-activedescendant');
+      setCommandExpanded(false);
+      commandTrigger = null;
+    }
+
+    function toggleCommands(trigger) {
+      if (!commandMenu.hidden) {
+        closeCommandMenu();
+        getActiveInput().focus();
+        return;
+      }
+      openCommandMenu(trigger);
+      getActiveInput().focus();
+    }
+
+    function selectCommand(option) {
+      const input = getActiveInput();
+      const current = input.value;
+      const slashPrefix = /^\/[a-z]*(?:\s+[a-z]*)?$/i.test(current.trim());
+      const hint = document.getElementById(chatStarted ? 'draft-hint-footer' : 'draft-hint-welcome');
+      if (!current.trim() || slashPrefix) {
+        input.value = option.dataset.command;
+        hint.hidden = true;
+        input.setSelectionRange(input.value.length, input.value.length);
+      } else {
+        hint.hidden = false;
+      }
+      resizeInput(input);
+      updateCharacterCounter(input, document.getElementById(chatStarted ? 'char-counter-footer' : 'char-counter'));
+      closeCommandMenu();
+      input.focus();
+    }
+
+    function syncCommandSuggestions(input) {
+      const value = input.value;
+      if (input !== getActiveInput()) return;
+      if (/^\/[a-z]*$/i.test(value)) {
+        const matchesCommand = commandOptions.some((option) => {
+          const label = option.querySelector('code').textContent.toLowerCase().replace(' <topic>', '');
+          return label.startsWith(value.toLowerCase());
+        });
+        if (matchesCommand) openCommandMenu(getActiveCommandTrigger(), value.toLowerCase());
+        else closeCommandMenu();
+      } else if (!commandMenu.hidden) {
+        closeCommandMenu();
+      }
+    }
+
     function setSendButtonsDisabled(disabled) {
       sendBtn.disabled = disabled;
       welcomeSendBtn.disabled = disabled;
@@ -1179,7 +1352,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     function resetToWelcome() {
       chatSessionId += 1;
       chatStarted = false;
-      closeQuickActions();
+      closeCommandMenu();
 
       chatContainer.querySelectorAll('.msg-wrapper').forEach((message) => {
         message.remove();
@@ -1187,6 +1360,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
       resetInput(welcomeInput, document.getElementById('char-counter'));
       resetInput(footerInput, document.getElementById('char-counter-footer'));
+      document.getElementById('draft-hint-welcome').hidden = true;
+      document.getElementById('draft-hint-footer').hidden = true;
       setSendButtonsDisabled(false);
 
       const header = document.getElementById('main-header');
@@ -1219,6 +1394,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const query = activeInput.value.trim();
       if (!query) return;
 
+      closeCommandMenu();
       const requestSession = chatSessionId;
       startChat();
       appendMessage('user', query);
@@ -1278,83 +1454,56 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     function handleKeyDown(event) {
+      if (event.isComposing) return;
+      if (!commandMenu.hidden) {
+        const visible = visibleCommandOptions();
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (visible.length) {
+            commandSelection = (commandSelection + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length;
+            updateCommandSelection();
+          }
+          return;
+        }
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          if (visible.length) selectCommand(visible[commandSelection]);
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeCommandMenu();
+          getActiveInput().focus();
+          return;
+        }
+      }
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         handleSend();
       }
     }
 
-    function sendPrompt(text) {
-      const activeInput = getActiveInput();
-      activeInput.value = text;
-      handleSend();
-    }
-
-    function triggerHistory() {
-      const activeInput = getActiveInput();
-      activeInput.value = '/memory';
-      handleSend();
-    }
-
-    function positionQuickActions() {
-      const panel = document.getElementById('quick-actions-panel-global');
-      const anchor = chatStarted
-        ? document.getElementById('main-footer')
-        : document.querySelector('.welcome-input-area');
-      if (!panel || !anchor) return;
-
-      const rect = anchor.getBoundingClientRect();
-      const offset = window.innerHeight - rect.top + 12;
-      panel.style.bottom = Math.max(20, offset) + 'px';
-    }
-
-    function closeQuickActions() {
-      const panel = document.getElementById('quick-actions-panel-global');
-      if (!panel) return;
-      panel.hidden = true;
-      document.querySelectorAll('[data-quick-actions-trigger]').forEach((trigger) => {
-        trigger.classList.remove('active');
+    commandOptions.forEach((option) => {
+      option.addEventListener('click', () => selectCommand(option));
+      option.addEventListener('pointermove', () => {
+        const visible = visibleCommandOptions();
+        commandSelection = visible.indexOf(option);
+        updateCommandSelection();
       });
-    }
+    });
 
-    function toggleQuickActions(trigger) {
-      const panel = document.getElementById('quick-actions-panel-global');
-      if (!panel) return;
-
-      if (!panel.hidden) {
-        closeQuickActions();
-        return;
-      }
-
-      panel.hidden = false;
-      positionQuickActions();
-      if (trigger) trigger.classList.add('active');
-    }
-
-    document.addEventListener('mousedown', (event) => {
-      const panel = document.getElementById('quick-actions-panel-global');
-      if (!panel || panel.hidden) return;
-
+    document.addEventListener('pointerdown', (event) => {
+      if (commandMenu.hidden) return;
       const target = event.target;
-      const clickedTrigger = target && target.closest
-        ? target.closest('[data-quick-actions-trigger]')
-        : null;
-      if (!panel.contains(target) && !clickedTrigger) {
-        closeQuickActions();
+      if (!commandMenu.contains(target) && !target.closest('[data-commands-trigger]')) {
+        closeCommandMenu();
       }
     });
 
-    window.addEventListener('resize', () => {
-      const panel = document.getElementById('quick-actions-panel-global');
-      if (panel && !panel.hidden) positionQuickActions();
-    });
-
-    function sendPromptFromPanel(text) {
-      closeQuickActions();
-      const activeInput = getActiveInput();
-      activeInput.value = text;
-      handleSend();
-      setTimeout(() => getActiveInput().focus(), 120);
+    window.addEventListener('resize', positionCommandMenu);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', positionCommandMenu);
+      window.visualViewport.addEventListener('scroll', positionCommandMenu);
     }
 
     function clearChat() {
@@ -1383,10 +1532,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
           const data = await res.json();
           const os = data.os || 'Linux';
           const machine = data.machine || 'aarch64';
-          const statusText = (os + ' ' + machine).trim();
+          const statusText = data.mentor_demo
+            ? (data.live_settings ? 'Live laptop settings · simulated tabs' : 'Simulated settings and tabs')
+            : (os + ' ' + machine).trim();
           const welcomeEl = document.getElementById('welcome-platform-text');
           const headerEl = document.getElementById('header-platform-text');
-          if (welcomeEl) welcomeEl.textContent = statusText + ' \u00b7 Local AI Agent';
+          if (welcomeEl) welcomeEl.textContent = data.mentor_demo ? statusText : statusText + ' \u00b7 Local AI Agent';
           if (headerEl) headerEl.textContent = statusText;
         }
       } catch (e) {
@@ -1395,13 +1546,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     window.addEventListener('load', () => {
-      const welcomeTimestamp = document.getElementById('welcome-timestamp');
-      if (welcomeTimestamp) {
-        welcomeTimestamp.textContent = new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit'
-        });
-      }
       updateCharacterCounter(welcomeInput, document.getElementById('char-counter'));
       updateCharacterCounter(footerInput, document.getElementById('char-counter-footer'));
       welcomeInput.focus();
@@ -1411,11 +1555,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
     welcomeInput.addEventListener('input', () => {
       resizeInput(welcomeInput);
       updateCharacterCounter(welcomeInput, document.getElementById('char-counter'));
+      syncCommandSuggestions(welcomeInput);
+      if (!welcomeInput.value) document.getElementById('draft-hint-welcome').hidden = true;
     });
 
     footerInput.addEventListener('input', () => {
       resizeInput(footerInput);
       updateCharacterCounter(footerInput, document.getElementById('char-counter-footer'));
+      syncCommandSuggestions(footerInput);
+      if (!footerInput.value) document.getElementById('draft-hint-footer').hidden = true;
     });
   </script>
 </body>
@@ -1494,6 +1642,8 @@ class EmberHTTPHandler(BaseHTTPRequestHandler):
                 "ram_total_mb": round(vm.total / (1024 ** 2), 1),
                 "ram_percent": vm.percent,
                 "multistep": self.server.ctx.multistep_enabled,
+                "mentor_demo": getattr(self.server.ctx, "mentor_demo", False),
+                "live_settings": getattr(self.server.ctx, "live_settings", False),
             }
             self._send_json(200, status_data)
             _log_web_audit(client_ip, "GET /api/status", "", "", 200)
@@ -1570,14 +1720,14 @@ class EmberHTTPHandler(BaseHTTPRequestHandler):
                 # Pre-flight Tool Routing Check for the Web policy. The
                 # registry and run_ember gate both enforce this before tool
                 # functions run; this result check is defense-in-depth.
-                result = handle_request(
-                    query,
-                    self.server.ctx.registry,
-                    self.server.ctx.memory,
-                    reply_renderer=self.server.ctx.reply_renderer,
-                    session_id=conversation_id,
-                    multi_step_mode=self.server.ctx.multistep_enabled
-                )
+                ctx = self.server.ctx
+                if getattr(ctx, "mentor_demo", False):
+                    result = {"response": ctx.answer(query, conversation_id), "route": "mentor_demo"}
+                else:
+                    result = handle_request(
+                        query, ctx.registry, ctx.memory, reply_renderer=ctx.reply_renderer,
+                        session_id=conversation_id, multi_step_mode=ctx.multistep_enabled,
+                    )
         except Exception as e:
             elapsed = time.perf_counter() - started
             self._send_json(500, {
@@ -1694,15 +1844,19 @@ class EmberHTTPHandler(BaseHTTPRequestHandler):
 # ---------------------------------------------------------------------------
 # Server Launch & CLI Options
 # ---------------------------------------------------------------------------
-def run_server(host: str = "127.0.0.1", port: int = 8080):
+def run_server(host: str = "127.0.0.1", port: int = 8080, mentor_demo: bool = False, live_settings: bool = False):
     auth_token = secrets.token_urlsafe(32)
-    ctx = EmberWebContext(auth_token)
+    if mentor_demo:
+        from emberos.mentor_demo import MentorDemo
+        ctx = MentorDemo(auth_token, RateLimiter(), live_settings=live_settings)
+    else:
+        ctx = EmberWebContext(auth_token)
 
     server = HTTPServer((host, port), EmberHTTPHandler)
     server.ctx = ctx
 
     lan_advertisement = None
-    if host in ("127.0.0.1", "0.0.0.0"):
+    if not mentor_demo and host in ("127.0.0.1", "0.0.0.0"):
         try:
             from emberos.web_discovery import advertise_lan_web_session
 
@@ -1717,6 +1871,8 @@ def run_server(host: str = "127.0.0.1", port: int = 8080):
     print("  🔥 EmberOS Web GUI Server")
     print(f"  Platform: {platform.system()} ({platform.machine()}) | Port: {port}")
     print("=" * 72)
+    if mentor_demo:
+        print(f"  Rehearsal Desktop (open in file manager): {ctx.desktop}")
     print(f"  [SECURITY] Bound Address : {host} ({'Localhost Only' if host == '127.0.0.1' else 'LAN Network Mode'})")
     print(f"  [SECURITY] Access Token  : {auth_token}")
     print(f"  [SECURITY] Allowlist     : {len(WEB_SAFE_TOOLS)} safe + {len(WEB_CONFIRM_TOOLS)} confirmation-required tools active")
@@ -1745,6 +1901,8 @@ def run_server(host: str = "127.0.0.1", port: int = 8080):
         if lan_advertisement is not None:
             lan_advertisement.close()
         server.server_close()
+        if mentor_demo:
+            ctx.workspace.cleanup()
 
 
 if __name__ == "__main__":
@@ -1752,7 +1910,13 @@ if __name__ == "__main__":
     parser.add_argument("--lan", action="store_true", help="Bind to 0.0.0.0 for LAN access from other devices")
     parser.add_argument("--host", type=str, default=None, help="Custom bind IP (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
+    parser.add_argument("--mentor-demo", action="store_true", help="Use a disposable Desktop and simulated browser tabs")
+    parser.add_argument("--live-settings", action="store_true", help="Control this laptop's screen and speakers in the mentor demo")
     args = parser.parse_args()
 
     bind_host = "0.0.0.0" if args.lan else (args.host or "127.0.0.1")
-    run_server(host=bind_host, port=args.port)
+    if args.mentor_demo and bind_host != "127.0.0.1":
+        parser.error("--mentor-demo runs on localhost")
+    if args.live_settings and not args.mentor_demo:
+        parser.error("--live-settings requires --mentor-demo")
+    run_server(host=bind_host, port=args.port, mentor_demo=args.mentor_demo, live_settings=args.live_settings)
