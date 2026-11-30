@@ -439,21 +439,26 @@ parallel version must be benchmarked again for process-tree RSS, elapsed time,
 available RAM, and swap. The general router model now loads lazily, so it does
 not keep an unused third model instance resident for this route.
 
-Run the routing evaluator once on a laptop with the existing EmberOS Python environment and local model:
+Run the device-routing suite in the Pi checkout with its existing venv, model and native runtime:
 
 ```sh
-./venv/bin/python scripts/benchmark_multi_agent.py --functional-only --output ~/emberos-baseline/routing-functional.json
+cd ~/Ember_Needle-Smollm
+./venv/bin/python scripts/benchmark_multi_agent.py --repeats 3 --output "$HOME/emberos-baseline/routing-pi-$(date +%Y%m%d-%H%M%S).json"
 ```
 
-On the Raspberry Pi, run the same cases in fresh processes with three repetitions per case:
+On a Linux laptop add `--laptop` to the same command to sample that host. Use `--functional-only` to omit resource sampling. Use repeated `--case` options for a subset, for example `--case volume_read --case volume_change`. The default device run executes 13 scenarios three times (39 isolated requests), sequentially:
 
-```sh
-./venv/bin/python scripts/benchmark_multi_agent.py --repeats 3 --output ~/emberos-baseline/routing-pi.json
-```
+| Area | Cases and expected behavior |
+| --- | --- |
+| System | Plain and paraphrased RAM reads; the misspelled RAM query that previously selected speaker volume; CPU model/core information. |
+| Device | Read speaker volume; set the volume one percentage point away and verify the change and restoration. |
+| Retrieval | Notes only; ordinary and misspelled conversation-history searches using isolated SQLite databases. |
+| File | Summarize a temporary document for ordinary and misspelled requests. Inspect `summary_method` for local generation or extractive fallback. |
+| Combined | Read current RAM and search history with a known match or with no match. Both Needle workers must be observed; the empty search must still return live RAM. |
 
-Use `--case combined_found` to reproduce the original combined request alone. The default suite includes RAM queries, note and conversation searches, document summarization, typo and paraphrase variants, and combined requests with and without matching history. The router uses disposable databases and a sample document. The registry records and blocks calls outside each case's allowed tools and restricts document reads to the fixture path.
+The normal registry runs real functions. A case gate blocks other tools, unexpected writes and reads of other documents. Only designated typo cases accept a safe clarification with zero dispatches. CPU and volume scenarios first make an independent read-only capability probe. Its result is stored separately and cannot earn a routing pass. Headless/unsupported audio reads or mixer states that cannot be safely restored are reported as unsupported. The setter requires a readable Linux playback mixer (pactl or amixer), equal levels across channels, and the ability to capture raw levels and mute state. It rechecks the original state immediately before dispatch, reads back the requested target, and restores and verifies the original state in cleanup. A recovery journal lets the parent retry after a worker interruption. If restoration cannot be verified the suite stops and retains the journal path.
 
-The aggregate JSON links to a sibling directory containing one JSON per case and repetition. Each row separates the functional result from Pi resource samples. In functional-only mode `resources` is null. A summary can pass its document/fact checks via generation or extractive fallback; inspect `summary_method`. Only designated typo cases accept a recognized clarification with no tools or specialist calls. A combined request with no history match must still return a current RAM reading to pass. Failed cases retain their evidence, later cases continue, and the suite exits with status 1 if any row failed.
+The aggregate JSON contains metadata, options, individual runs, and a per-case summary. Each run distinguishes raw model proposals, blocked calls, actual registered function calls and results. Specialist proposals, trace statuses and overlap are recorded separately for combined cases. The summary contains pass, fail and unsupported counts, median total time and the largest sampled process-tree RSS. Exit codes are 0 for all passed, 1 for a failure, or 2 for unsupported runs without failures. Read `summary.total_runs` against the requested repetitions and number of cases to detect an incomplete report. The aggregate is saved after each run and references a sibling directory with individual results. For CPU and audio scenarios the total elapsed time includes the capability probe. Model and server paths can be overridden with `EMBER_MODEL_PATH` and `EMBER_LLAMA_SERVER`.
 
 `request_seconds` times routing through the tool result. Pi `elapsed_seconds` includes case startup, fixture creation and teardown. `role_call_overlap_s` measures overlap of the two observed specialist subprocess calls on a monotonic clock, including worker startup and collection. It measures neither native inference time in isolation nor a speedup over sequential execution. RSS includes the process tree and may count shared pages twice. Minimum available RAM and swap change are system-wide.
 

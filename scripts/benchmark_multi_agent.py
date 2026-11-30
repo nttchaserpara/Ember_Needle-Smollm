@@ -7,12 +7,15 @@ from pathlib import Path
 import os
 import platform
 import signal
+from statistics import median
 import subprocess
+import time
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
 from benchmark_history_recall import ROOT, SAMPLE_INTERVAL, sample_job
-from benchmark_parallel_agent_case import CASES
+from benchmark_parallel_agent_case import CASES, empty_case
+from benchmark_volume import recover_volume
 
 
 def save(path, value):
@@ -32,11 +35,41 @@ def clean_worker_group(pid_file):
     return True
 
 
+def summarize(rows):
+    scenarios = {}
+    for row in rows:
+        scenarios.setdefault(row["functional"]["case"], []).append(row)
+    summaries = {}
+    total_skipped = total_failed = 0
+    for name, runs in scenarios.items():
+        passed = sum(r["passed"] for r in runs)
+        skipped = sum(r["outcome"] == "unsupported" for r in runs)
+        failed = len(runs) - passed - skipped
+        total_skipped += skipped
+        total_failed += failed
+        peaks = [r["resources"]["peak_tree_rss_mib"] for r in runs if r["resources"]]
+        summaries[name] = {
+            "runs": len(runs), "passed": passed, "failed": failed, "unsupported": skipped,
+            "median_elapsed_seconds": round(median(r["elapsed_seconds"] for r in runs), 3),
+            "max_peak_tree_rss_mib": max(peaks, default=None),
+            "tools_executed": sorted({c["tool"] for r in runs for c in r["functional"].get("calls", [])}),
+            "failures": [{"run": r["run"], "reason": r["reason"]} for r in runs if r["outcome"] == "failed"],
+            "unsupported_reasons": sorted({r["reason"] for r in runs if r["outcome"] == "unsupported"}),
+        }
+    return {"total_runs": len(rows), "passed_runs": len(rows) - total_failed - total_skipped,
+            "failed_runs": total_failed, "unsupported_runs": total_skipped,
+            "scenarios_with_unsupported_runs": sum(s["unsupported"] > 0 for s in summaries.values()),
+            "fully_unsupported_scenarios": sum(s["unsupported"] == s["runs"] for s in summaries.values()),
+            "scenarios": summaries}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repeats", type=int, help="Pi default 3; functional default 1")
-    parser.add_argument("--functional-only", action="store_true", help="Skip Pi resource measurements")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--laptop", action="store_true", help="Measure resources on this laptop")
+    mode.add_argument("--functional-only", action="store_true", help="Skip Pi resource measurements")
     parser.add_argument("--case", choices=CASES, action="append", help="Limit run to named case(s)")
     args = parser.parse_args()
     repeats = args.repeats if args.repeats is not None else (1 if args.functional_only else 3)
@@ -44,13 +77,18 @@ def main():
         parser.error("--repeats must be from 1 to 10")
     model = Path("/proc/device-tree/model")
     hardware = model.read_text().strip("\0\n") if model.exists() else platform.machine()
-    if not args.functional_only and "raspberry pi" not in hardware.casefold():
-        parser.error("Resource benchmarks require a Raspberry Pi. Use --functional-only on this host.")
+    if not (args.functional_only or args.laptop) and "raspberry pi" not in hardware.casefold():
+        parser.error("Resource benchmarks require a Raspberry Pi. Use --laptop to measure this host.")
+    selected = list(dict.fromkeys(args.case or CASES))
     report = {"started_utc": datetime.now(timezone.utc).isoformat(), "hardware": hardware,
               "architecture": platform.machine(), "python": platform.python_version(),
               "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
                                        capture_output=True).stdout.strip() or None,
-              "mode": "functional" if args.functional_only else "pi_benchmark",
+              "mode": "functional" if args.functional_only else "laptop_benchmark" if args.laptop else "pi_benchmark",
+              "options": {"cases": selected, "repeats": repeats, "laptop": args.laptop,
+                          "functional_only": args.functional_only, "output": str(args.output)},
+              "model_overrides": {k: os.environ.get(k) for k in ("EMBER_MODEL_PATH", "EMBER_LLAMA_SERVER")},
+              "tracked_changes": subprocess.check_output(["git", "status", "--porcelain", "-uno"], cwd=ROOT, text=True).splitlines(),
               "sample_interval_ms": None if args.functional_only else SAMPLE_INTERVAL * 1000,
               "repeats": repeats, "runs": []}
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -58,13 +96,20 @@ def main():
     report["case_directory"] = case_dir.name
     with TemporaryDirectory(prefix="ember-routing-results-") as temp:
         for number in range(1, repeats + 1):
-            for name in dict.fromkeys(args.case or CASES):
+            for name in selected:
                 case_file = Path(temp) / f"{number}-{name}.json"
                 command = [sys.executable, "-B", "scripts/benchmark_parallel_agent_case.py",
                            "--case", name, "--output", str(case_file)]
                 pid_file = case_file.with_suffix(".pid")
                 command.extend(["--pid-file", str(pid_file)])
+                # Keep an interrupted trial's original state beside its report.
+                journal = case_dir / f"{number}-volume-recovery.json"
+                if name == "volume_change":
+                    command.extend(["--volume-journal", str(journal)])
+                recovery = None
+                started = time.monotonic()
                 resources = None
+                code = None
                 try:
                     if args.functional_only:
                         code = subprocess.run(command, cwd=ROOT).returncode
@@ -75,19 +120,39 @@ def main():
                     passed = (code == 0 and case["passed"] and
                               not (resources or {}).get("observed_children_still_running"))
                 except (OSError, ValueError, RuntimeError) as exc:
-                    case = {"case": name, "input": CASES[name].query, "expected": CASES[name].expected(),
-                            "passed": False, "outcome": "error", "reason": str(exc)}
+                    case = empty_case(name, "error", str(exc))
                     passed = False
                 finally:
                     cleaned = clean_worker_group(pid_file)
-                row = {"run": number, "functional": case, "resources": resources,
+                    if journal.exists():
+                        try:
+                            recovery = {"restored": True, "snapshot": recover_volume(journal)}
+                        except Exception as exc:
+                            recovery = {"restored": False, "error": str(exc), "journal": str(journal)}
+                elapsed = resources["elapsed_seconds"] if resources else time.monotonic() - started
+                leaked = cleaned or bool((resources or {}).get("observed_children_still_running"))
+                skipped = case["outcome"] == "unsupported" and code == 2 and not leaked and recovery is None
+                passed = passed and not leaked and recovery is None
+                reason = "Child processes survived the case" if leaked else case.get("reason")
+                if recovery is not None:
+                    reason = "Worker did not verify restoration; see parent_volume_recovery"
+                row = {"run": number, "parent_volume_recovery": recovery, "elapsed_seconds": round(elapsed, 3),
+                       "outcome": "passed" if passed else "unsupported" if skipped else "failed",
+                       "reason": reason, "functional": case, "resources": resources,
                        "orphan_group_cleaned": cleaned,
-                       "functional_check_passed": bool(case["passed"]), "passed": passed and not cleaned}
+                       "functional_check_passed": bool(case["passed"]), "passed": passed}
                 save(case_dir / case_file.name, row)
                 report["runs"].append(row)
-                print(f"{number} {name}: {case['outcome']} {case.get('reason') or ''}", flush=True)
+                report["summary"] = summarize(report["runs"])
+                print(f"{number} {name}: {row['outcome']} ({case['outcome']}) {reason or ''}", flush=True)
                 save(args.output, report)
-    return 0 if all(row["passed"] for row in report["runs"]) else 1
+                restoration = recovery if recovery is not None else case.get("volume_trial")
+                if restoration and restoration["restored"] is False:
+                    print("Stopped: restoration of the original volume was not verified.", file=sys.stderr)
+                    return 1
+    if report["summary"]["failed_runs"]:
+        return 1
+    return 2 if report["summary"]["unsupported_runs"] else 0
 
 
 if __name__ == "__main__":
