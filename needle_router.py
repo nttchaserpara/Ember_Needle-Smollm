@@ -940,11 +940,6 @@ def _known_intent_call(query: str) -> dict | None:
     if re.search(r"\bfind\b.*\bduplicate\b.*\bfiles?\b", normalized):
         return {"name": "find_duplicate_files", "arguments": {}}
 
-    # Fix: "search conversation history" → search_conversation_history
-    if re.search(r"\bsearch\b.*?\b(?:conversation|chat|message|history)\b"
-                 r"|\b(?:conversation|chat)\b.*?\bhistory\b", normalized):
-        return {"name": "search_conversation_history", "arguments": {"query": "", "scope": "all"}}
-
     return None
 
 
@@ -1081,6 +1076,16 @@ def _known_absolute_volume_call(query: str) -> dict | None:
     return {"name": "set_volume", "arguments": {"level": int(match.group(1))}}
 
 # ── RAM-status confusion guard ───────────────────────────────────────────────
+
+_MEMORY = r"(?:(?:system|physical) )?(?:ram|memory)"
+_RAM_READ = re.compile(
+    r"(?:(?:can|could|would) you )?(?:please )?"
+    rf"(?:how much (?:free |available |used )?{_MEMORY} "
+    r"(?:do (?:i|we) have(?: left)?|is (?:free|available|used|in use|left))"
+    rf"|(?:check|show|read) (?:me )?(?:(?:my|the) )?(?:available |free )?{_MEMORY}(?: status| usage)?)"
+    r"(?: on (?:this|my|the) (?:machine|computer|laptop|device))?(?: right now)?[?.!]*",
+    re.I,
+)
 
 _RAM_STATUS_CLAUSE_RE = re.compile(
     r"\b(?:ram|memory|mem)\b.*?\b(?:status|usage|used|available|free|check|show)\b"
@@ -1398,6 +1403,10 @@ def route_and_execute(query: str, tool_registry, *, diagnostics: dict | None = N
                              tool_registry)
 
     known_file_reference_call = _known_file_reference_call(query)
+    if _RAM_READ.fullmatch(" ".join(query.split())):
+        if diagnostics is not None:
+            diagnostics["deterministic_read_only_route"] = "ram_status"
+        return _execute_call({"name": "ram_status", "arguments": {}}, tool_registry)
     known_volume_call = _known_absolute_volume_call(query)
     known_call = known_file_reference_call or _known_intent_call(query)
     history_requested = False

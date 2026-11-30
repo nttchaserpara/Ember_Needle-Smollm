@@ -439,15 +439,29 @@ parallel version must be benchmarked again for process-tree RSS, elapsed time,
 available RAM, and swap. The general router model now loads lazily, so it does
 not keep an unused third model instance resident for this route.
 
-To capture three real process-tree samples for the current path on the Pi, run:
+Run the routing evaluator once on a laptop with the existing EmberOS Python environment and local model:
 
 ```sh
-./venv/bin/python scripts/benchmark_multi_agent.py --output ~/emberos-baseline/multi-agent-parallel.json --repeats 3
+./venv/bin/python scripts/benchmark_multi_agent.py --functional-only --output ~/emberos-baseline/routing-functional.json
 ```
 
-Each sample uses a disposable conversation database and the real read-only RAM
-tool. The script checks that both Needle agents and both read-only calls
-completed; it does not read or modify the user's saved history.
+On the Raspberry Pi, run the same cases in fresh processes with three repetitions per case:
+
+```sh
+./venv/bin/python scripts/benchmark_multi_agent.py --repeats 3 --output ~/emberos-baseline/routing-pi.json
+```
+
+Use `--case combined_found` to reproduce the original combined request alone. The default suite includes RAM queries, note and conversation searches, document summarization, typo and paraphrase variants, and combined requests with and without matching history. The router uses disposable databases and a sample document. The registry records and blocks calls outside each case's allowed tools and restricts document reads to the fixture path.
+
+The aggregate JSON links to a sibling directory containing one JSON per case and repetition. Each row separates the functional result from Pi resource samples. In functional-only mode `resources` is null. A summary can pass its document/fact checks via generation or extractive fallback; inspect `summary_method`. Only designated typo cases accept a recognized clarification with no tools or specialist calls. A combined request with no history match must still return a current RAM reading to pass. Failed cases retain their evidence, later cases continue, and the suite exits with status 1 if any row failed.
+
+`request_seconds` times routing through the tool result. Pi `elapsed_seconds` includes case startup, fixture creation and teardown. `role_call_overlap_s` measures overlap of the two observed specialist subprocess calls on a monotonic clock, including worker startup and collection. It measures neither native inference time in isolation nor a speedup over sequential execution. RSS includes the process tree and may count shared pages twice. Minimum available RAM and swap change are system-wide.
+
+#### Laptop routing check on the patched 96f6df2 worktree
+
+On x86_64 the unchanged ten-case functional suite passed 4/10 cases before the routing fixes and 10/10 on each of two runs afterward. Per run eight requests completed in full, one empty-history search returned a verified live RAM reading with partial status, and one misspelled RAM question requested clarification without a tool call. All four document summaries across the two runs used local model generation. No worker children remained after the cases.
+
+Explicit single RAM reads and scoped history searches can use deterministic routes. Combined requests use a bounded coordinator, two native Needle selectors, live read-only tools and a deterministic verifier. The combined response in this revision comes from the verifier. Model-generated document summaries are a separate path. Raspberry Pi resource use and behavior still require measurements on the Pi.
 
 ### Previous sequential deterministic workflow and Pi baseline
 

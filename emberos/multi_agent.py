@@ -32,6 +32,16 @@ LIVE_READS = {
     "system_uptime": "system uptime",
     "battery_status": "battery status",
 }
+# Express each supported measurement in ordinary language. The native selector
+# sees the question and all six schemas, and must independently choose the tool.
+_LIVE_QUESTIONS = {
+    "ram_status": "How much RAM is in use and how much memory is available?",
+    "disk_usage": "How much free disk space is left?",
+    "cpu_info": "What processor model and how many CPU cores does this machine have?",
+    "cpu_temperature": "What is the current CPU temperature?",
+    "system_uptime": "What is the system uptime since boot?",
+    "battery_status": "What is the current battery level and charging status?",
+}
 _LIVE_ALIASES = {
     "disk_usage": {"disk", "disk space", "free disk space", "storage", "free storage"},
     "ram_status": {"ram", "memory", "memory usage", "available memory", "available ram", "ram usage"},
@@ -250,7 +260,7 @@ def _build_plan(query):
     if source == "notes" and scope != "all":
         return None
     state_fact = " ".join(match["fact"].split()).strip()
-    if not topic or len(topic) > MAX_TOPIC_CHARS or not state_fact or len(state_fact) > MAX_TOPIC_CHARS:
+    if not topic or len(topic) > MAX_TOPIC_CHARS or _state_tool(state_fact) is None:
         return None
     if any(ord(character) < 32 for character in topic):
         return None
@@ -355,13 +365,13 @@ def propose_live_read(task):
     if task.role != "os_action":
         raise ValueError("OS Action Agent received a task for another role")
     fact = task.payload["fact"]
+    expected_tool = _state_tool(fact)
     allowed_calls = {name: {} for name in LIVE_READS}
     proposal, confidence, reason = _select_agent_call(
-        "device", {"fact": fact}, allowed_calls)
+        "device", {"question": _LIVE_QUESTIONS[expected_tool]}, allowed_calls)
     if proposal is None:
         return AgentResult("os_action", task.task_id, "unavailable", reason=reason,
                            confidence=confidence)
-    expected_tool = _state_tool(fact)
     if proposal["name"] != expected_tool or proposal["arguments"] != {}:
         return AgentResult("os_action", task.task_id, "unavailable", reason="device_tool_mismatch",
                            confidence=confidence)

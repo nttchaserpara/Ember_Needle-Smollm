@@ -53,21 +53,16 @@ def _run(request):
         scope = request.get("scope")
         if source not in {"notes", "conversation_history"} or not isinstance(query, str) or not isinstance(scope, str):
             raise ValueError("invalid memory-agent request")
-        prompt = (
-            f"Requested saved source: {source}. Topic: {query}. Session scope: {scope}. "
-            "Choose the matching search tool from the two available. Preserve the topic and scope exactly. "
-            "Do not search the device or write an answer."
-        )
+        topic = json.dumps(query, ensure_ascii=False)
+        if source == "conversation_history":
+            prompt = f"Search my conversation history for {topic}. Scope: {scope}."
+        else:
+            prompt = f"Search my notes for {topic}."
         tools, system = MEMORY_TOOLS, MEMORY_AGENT_SYSTEM
     elif role == "device":
-        fact = request.get("fact")
-        if not isinstance(fact, str) or not fact:
+        prompt = request.get("question")
+        if not isinstance(prompt, str) or not prompt:
             raise ValueError("invalid device-agent request")
-        prompt = (
-            f"Read current device fact: {fact}. "
-            "Choose the one read-only tool that measures that fact from the six available. "
-            "Use an empty argument object; do not compare historical information or answer the user."
-        )
         tools, system = DEVICE_TOOLS, DEVICE_AGENT_SYSTEM
     else:
         raise ValueError("unknown agent role")

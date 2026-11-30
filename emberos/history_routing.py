@@ -13,8 +13,17 @@ import needle
 _DISCUSSION = r"(?:discuss(?: about)?|talk about)"
 _SHOW = r"(?:(?:could|can|would) you )?(?:please )?(?:show|list|find)(?: me)? "
 _MESSAGES = r"(?:my |our |the )?(?:recent )?(?:conversations|chats|messages)"
+# Tolerate one missing letter in the source label, never in the search topic.
+_SOURCE_LABEL = "conversation"
+_CONVERSATION = "|".join([_SOURCE_LABEL] + [
+    _SOURCE_LABEL[:i] + _SOURCE_LABEL[i + 1:] for i in range(len(_SOURCE_LABEL))
+])
+_SEARCH_HISTORY = (
+    r"(?:(?:could|can|would) you )?(?:please )?(?:search|find|look up) "
+    rf"(?:(?:my|our|the) )?(?:(?:{_CONVERSATION}|chat|message) history)"
+)
 _HISTORY_REQUEST = re.compile(
-    rf"(?:what did we {_DISCUSSION}\b|(?:which|what) .+? did we {_DISCUSSION}\b|{_SHOW}{_MESSAGES}\b)",
+    rf"(?:what did we {_DISCUSSION}\b|(?:which|what) .+? did we {_DISCUSSION}\b|{_SHOW}{_MESSAGES}\b|{_SEARCH_HISTORY}\b)",
     re.I,
 )
 _SCOPES = {
@@ -50,6 +59,7 @@ def explicit_history_arguments(query):
         rf"what did we {_DISCUSSION} (?:my |the )?{topic}",
         rf"(?:which|what) {topic} did we {_DISCUSSION}",
         rf"{_SHOW}{_MESSAGES}(?: about (?:my |the )?{topic})?",
+        rf"{_SEARCH_HISTORY}(?: (?:for|about) {topic})?",
     )
     for pattern in patterns:
         match = re.fullmatch(pattern, text, flags=re.I)
