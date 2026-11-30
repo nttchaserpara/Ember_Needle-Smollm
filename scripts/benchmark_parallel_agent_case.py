@@ -13,6 +13,7 @@ import time
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from benchmark_catalog_case import catalog_names, evaluate_catalog
 from benchmark_volume import Unavailable, VolumeTrial
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -238,11 +239,14 @@ def evaluate(name, directory, journal=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=CASES, default="combined_found")
+    parser.add_argument("--case", default="combined_found")
+    parser.add_argument("--catalog", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--pid-file", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--volume-journal", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.case not in (catalog_names() if args.catalog else CASES):
+        parser.error("Unknown case in selected suite")
     if args.pid_file and os.name == "posix":
         os.setsid()
         args.pid_file.write_text(str(os.getpid()))
@@ -250,9 +254,11 @@ def main():
     with TemporaryDirectory(prefix="ember-case-") as temp:
         os.environ.update(EMBER_DATA_DIR=temp, NEEDLE_TELEMETRY="0", EMBER_LLM_PERSISTENT="0")
         try:
-            row = evaluate(args.case, Path(temp), args.volume_journal)
+            row = (evaluate_catalog(args.case, Path(temp)) if args.catalog else
+                   evaluate(args.case, Path(temp), args.volume_journal))
         except Exception as exc:
-            row = empty_case(args.case, "error", repr(exc))
+            row = (dict(case=args.case, outcome="error", passed=False, reason=repr(exc)) if args.catalog else
+                   empty_case(args.case, "error", repr(exc)))
         children = [p for p in psutil.Process().children(recursive=True) if p.is_running()]
         row["children_before_cleanup"] = [p.pid for p in children]
         if children:
@@ -274,6 +280,8 @@ def main():
         args.output.write_text(payload + "\n", encoding="utf-8")
     else:
         print(payload)
+    if row["outcome"] == "boundary_only":
+        return 3
     if row["outcome"] == "unsupported":
         return 2
     return 0 if row["passed"] else 1

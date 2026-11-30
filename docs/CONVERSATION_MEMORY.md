@@ -462,6 +462,21 @@ The aggregate JSON contains metadata, options, individual runs, and a per-case s
 
 `request_seconds` times routing through the tool result. Pi `elapsed_seconds` includes case startup, fixture creation and teardown. `role_call_overlap_s` measures overlap of the two observed specialist subprocess calls on a monotonic clock, including worker startup and collection. It measures neither native inference time in isolation nor a speedup over sequential execution. RSS includes the process tree and may count shared pages twice. Minimum available RAM and swap change are system-wide.
 
+#### Full registered tool catalog
+
+Run English requests for all registered tools on the Pi:
+
+```sh
+cd ~/Ember_Needle-Smollm
+./venv/bin/python scripts/benchmark_multi_agent.py --catalog --repeats 1 --output "$HOME/emberos-baseline/catalog-pi-$(date +%Y%m%d-%H%M%S).json"
+```
+
+Use `--repeats 3` for three independent repetitions; add `--laptop` on Linux laptops. The current catalog has 80 tools plus one extra conversation: read a document, then ask “Move it into Archive.” One sweep runs 81 cases. For a quick file-only replay append `--case move_file --case copy_file --case rename_file --case move_referenced_file`. Each case starts a fresh worker. Large cold-start sweeps on a Pi can take hours. The runner saves the aggregate after every case. Each row includes the exact English prompt and expected arguments. The catalog is checked against the installed ToolRegistry and its argument schemas before the run.
+
+The benchmark calls the same request handler and policy registry used by the web interface. Temporary files, isolated databases and a bounded real file resolver stand in for the user's files. For authorized fixture actions it sends a confirmation only after the first turn requests the exact action and arguments. `passed` requires an actual routed execution and a verified result. For move, copy, rename and delete, `file_sha256` shows the initial and resulting paths and content digests; null means the file was absent. If routing did not dispatch an authorized call, `direct_control` records a separate call with reference arguments. Its success never earns a routing pass. This distinguishes a working file function from a command the assistant understood. Arguments are scored against the specific scenario (including normal defaults and equivalent file paths); one utterance per tool does not establish broad language accuracy.
+
+Host power/session changes, private clipboard/screen actions and external services use routing or confirmation evidence only. A correctly withheld action is counted in `boundary_only_runs`, separately from full passes. Missing dependencies and platform responses are recorded at the stage that observed them. The standalone device suite also offers the previously verified reversible volume-change trial. For this catalog `request_seconds` measures the natural request and any accepted confirmation, while whole-case resource samples include setup and any direct control. Neither measures browser painting time.
+
 #### Laptop routing check on the patched 96f6df2 worktree
 
 On x86_64 the unchanged ten-case functional suite passed 4/10 cases before the routing fixes and 10/10 on each of two runs afterward. Per run eight requests completed in full, one empty-history search returned a verified live RAM reading with partial status, and one misspelled RAM question requested clarification without a tool call. All four document summaries across the two runs used local model generation. No worker children remained after the cases.

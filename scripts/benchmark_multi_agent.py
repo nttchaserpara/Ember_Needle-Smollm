@@ -13,6 +13,7 @@ import time
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
+from benchmark_catalog_case import catalog_names
 from benchmark_history_recall import ROOT, SAMPLE_INTERVAL, sample_job
 from benchmark_parallel_agent_case import CASES, empty_case
 from benchmark_volume import recover_volume
@@ -40,23 +41,28 @@ def summarize(rows):
     for row in rows:
         scenarios.setdefault(row["functional"]["case"], []).append(row)
     summaries = {}
-    total_skipped = total_failed = 0
+    total_skipped = total_failed = total_boundary = 0
     for name, runs in scenarios.items():
         passed = sum(r["passed"] for r in runs)
         skipped = sum(r["outcome"] == "unsupported" for r in runs)
-        failed = len(runs) - passed - skipped
+        boundary = sum(r["outcome"] == "boundary_only" for r in runs)
+        total_boundary += boundary
+        failed = len(runs) - passed - skipped - boundary
         total_skipped += skipped
         total_failed += failed
         peaks = [r["resources"]["peak_tree_rss_mib"] for r in runs if r["resources"]]
+        controls = [r["functional"]["direct_control"]["status"] for r in runs if "direct_control" in r["functional"]]
         summaries[name] = {
-            "runs": len(runs), "passed": passed, "failed": failed, "unsupported": skipped,
+            "runs": len(runs), "boundary_only": boundary, "passed": passed, "failed": failed, "unsupported": skipped,
             "median_elapsed_seconds": round(median(r["elapsed_seconds"] for r in runs), 3),
             "max_peak_tree_rss_mib": max(peaks, default=None),
+            "direct_controls": {status: controls.count(status) for status in sorted(set(controls))},
             "tools_executed": sorted({c["tool"] for r in runs for c in r["functional"].get("calls", [])}),
             "failures": [{"run": r["run"], "reason": r["reason"]} for r in runs if r["outcome"] == "failed"],
             "unsupported_reasons": sorted({r["reason"] for r in runs if r["outcome"] == "unsupported"}),
         }
-    return {"total_runs": len(rows), "passed_runs": len(rows) - total_failed - total_skipped,
+    return {"total_runs": len(rows), "passed_runs": sum(r["passed"] for r in rows),
+            "boundary_only_runs": total_boundary,
             "failed_runs": total_failed, "unsupported_runs": total_skipped,
             "scenarios_with_unsupported_runs": sum(s["unsupported"] > 0 for s in summaries.values()),
             "fully_unsupported_scenarios": sum(s["unsupported"] == s["runs"] for s in summaries.values()),
@@ -70,7 +76,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--laptop", action="store_true", help="Measure resources on this laptop")
     mode.add_argument("--functional-only", action="store_true", help="Skip Pi resource measurements")
-    parser.add_argument("--case", choices=CASES, action="append", help="Limit run to named case(s)")
+    parser.add_argument("--catalog", action="store_true", help="One natural request per registered tool plus a contextual file move")
+    parser.add_argument("--case", action="append", help="Limit run to named case(s)")
     args = parser.parse_args()
     repeats = args.repeats if args.repeats is not None else (1 if args.functional_only else 3)
     if not 1 <= repeats <= 10:
@@ -79,13 +86,27 @@ def main():
     hardware = model.read_text().strip("\0\n") if model.exists() else platform.machine()
     if not (args.functional_only or args.laptop) and "raspberry pi" not in hardware.casefold():
         parser.error("Resource benchmarks require a Raspberry Pi. Use --laptop to measure this host.")
-    selected = list(dict.fromkeys(args.case or CASES))
+    available = catalog_names() if args.catalog else list(CASES)
+    selected = list(dict.fromkeys(args.case or available))
+    if set(selected) - set(available):
+        parser.error(f"Unknown case. Choices: {', '.join(available)}")
+    catalog_size = None
+    if args.catalog:
+        # Registry initialization can create its log directory.
+        with TemporaryDirectory() as state:
+            env = {**os.environ, "EMBER_DATA_DIR": state}
+            check = subprocess.check_output([sys.executable, "-B", "-c",
+                     "import sys;sys.path.insert(0,'scripts');from benchmark_catalog_case import check_inventory;print(check_inventory())"],
+                     cwd=ROOT, env=env, text=True)
+            catalog_size = int(check.strip())
+
     report = {"started_utc": datetime.now(timezone.utc).isoformat(), "hardware": hardware,
               "architecture": platform.machine(), "python": platform.python_version(),
               "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
                                        capture_output=True).stdout.strip() or None,
               "mode": "functional" if args.functional_only else "laptop_benchmark" if args.laptop else "pi_benchmark",
-              "options": {"cases": selected, "repeats": repeats, "laptop": args.laptop,
+              "registered_tools": catalog_size,
+              "options": {"catalog": args.catalog, "cases": selected, "repeats": repeats, "laptop": args.laptop,
                           "functional_only": args.functional_only, "output": str(args.output)},
               "model_overrides": {k: os.environ.get(k) for k in ("EMBER_MODEL_PATH", "EMBER_LLAMA_SERVER")},
               "tracked_changes": subprocess.check_output(["git", "status", "--porcelain", "-uno"], cwd=ROOT, text=True).splitlines(),
@@ -100,6 +121,8 @@ def main():
                 case_file = Path(temp) / f"{number}-{name}.json"
                 command = [sys.executable, "-B", "scripts/benchmark_parallel_agent_case.py",
                            "--case", name, "--output", str(case_file)]
+                if args.catalog:
+                    command.append("--catalog")
                 pid_file = case_file.with_suffix(".pid")
                 command.extend(["--pid-file", str(pid_file)])
                 # Keep an interrupted trial's original state beside its report.
@@ -120,7 +143,8 @@ def main():
                     passed = (code == 0 and case["passed"] and
                               not (resources or {}).get("observed_children_still_running"))
                 except (OSError, ValueError, RuntimeError) as exc:
-                    case = empty_case(name, "error", str(exc))
+                    case = (dict(case=name, outcome="error", passed=False, reason=str(exc)) if args.catalog else
+                            empty_case(name, "error", str(exc)))
                     passed = False
                 finally:
                     cleaned = clean_worker_group(pid_file)
@@ -132,12 +156,13 @@ def main():
                 elapsed = resources["elapsed_seconds"] if resources else time.monotonic() - started
                 leaked = cleaned or bool((resources or {}).get("observed_children_still_running"))
                 skipped = case["outcome"] == "unsupported" and code == 2 and not leaked and recovery is None
+                boundary = case["outcome"] == "boundary_only" and code == 3 and not leaked
                 passed = passed and not leaked and recovery is None
                 reason = "Child processes survived the case" if leaked else case.get("reason")
                 if recovery is not None:
                     reason = "Worker did not verify restoration; see parent_volume_recovery"
                 row = {"run": number, "parent_volume_recovery": recovery, "elapsed_seconds": round(elapsed, 3),
-                       "outcome": "passed" if passed else "unsupported" if skipped else "failed",
+                       "outcome": "passed" if passed else "unsupported" if skipped else "boundary_only" if boundary else "failed",
                        "reason": reason, "functional": case, "resources": resources,
                        "orphan_group_cleaned": cleaned,
                        "functional_check_passed": bool(case["passed"]), "passed": passed}
@@ -152,7 +177,7 @@ def main():
                     return 1
     if report["summary"]["failed_runs"]:
         return 1
-    return 2 if report["summary"]["unsupported_runs"] else 0
+    return 2 if report["summary"]["unsupported_runs"] or report["summary"]["boundary_only_runs"] else 0
 
 
 if __name__ == "__main__":

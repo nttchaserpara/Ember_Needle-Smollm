@@ -48,6 +48,20 @@ class VolumeTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_catalog_control_and_confirmation_never_earn_full_pass(self):
+        rows = [{"functional": {"case": "move_file", "calls": [], "direct_control": {"status": "verified"}},
+                 "elapsed_seconds": 1, "resources": None, "run": 1, "passed": False,
+                 "outcome": "failed", "reason": "low_confidence"},
+                {"functional": {"case": "restart_system", "calls": []}, "elapsed_seconds": 1,
+                 "resources": None, "run": 1, "passed": False, "outcome": "boundary_only",
+                 "reason": "confirmation_required"}]
+        summary = summarize(rows)
+        self.assertEqual(summary["passed_runs"], 0)
+        self.assertEqual(summary["failed_runs"], 1)
+        self.assertEqual(summary["boundary_only_runs"], 1)
+        self.assertEqual(summary["scenarios"]["move_file"]["direct_controls"], {"verified": 1})
+        self.assertEqual(summary["scenarios"]["move_file"]["tools_executed"], [])
+
     def test_blocked_and_unsupported_are_not_passes_or_executions(self):
         rows = [{"functional": {"case": case, "calls": [], "blocked_calls": blocked},
                  "elapsed_seconds": 1, "resources": None, "run": 1, "passed": False,
